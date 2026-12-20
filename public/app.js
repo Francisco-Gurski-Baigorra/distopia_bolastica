@@ -1142,6 +1142,26 @@ function novoTile(tipo) {
   d.className = 'tile ' + tipo;
   d.innerHTML = '<video autoplay playsinline></video><div class="avatar"></div><div class="rotulo"></div><div class="carregando" hidden>Conectando…</div>';
   const v = d.querySelector('video');
+  if (tipo === 'tela') {
+    // volume da transmissão: vale só para quem está assistindo
+    const vol = document.createElement('div');
+    vol.className = 'vol-tela';
+    vol.hidden = true;
+    vol.innerHTML = '<button type="button" title="Silenciar a transmissão só para você">🔊</button><input type="range" min="0" max="100" title="Volume da transmissão (só para você)">';
+    vol.addEventListener('dblclick', (ev) => ev.stopPropagation());
+    vol.addEventListener('click', (ev) => ev.stopPropagation());
+    vol.querySelector('button').onclick = () => {
+      const k = 'vol-tela-mudo:' + d.dataset.nome;
+      guardar.set(k, guardar.get(k) === 'sim' ? 'nao' : 'sim');
+      aplicarVolumeTela(d);
+    };
+    vol.querySelector('input').oninput = (ev) => {
+      guardar.set('vol-tela:' + d.dataset.nome, ev.target.value);
+      if (Number(ev.target.value) > 0) guardar.set('vol-tela-mudo:' + d.dataset.nome, 'nao');
+      aplicarVolumeTela(d);
+    };
+    d.append(vol);
+  }
   d.addEventListener('dblclick', () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else d.requestFullscreen?.();
@@ -1151,11 +1171,33 @@ function novoTile(tipo) {
   return d;
 }
 
+function aplicarVolumeTela(t) {
+  const v = t.querySelector('video');
+  const nome = t.dataset.nome;
+  const salvo = guardar.get('vol-tela:' + nome);
+  const volume = salvo === null ? 100 : Number(salvo);
+  const mudo = guardar.get('vol-tela-mudo:' + nome) === 'sim' || volume === 0;
+  v.volume = Math.max(0, Math.min(1, volume / 100));
+  v.muted = mudo;
+  const caixa = t.querySelector('.vol-tela');
+  caixa.querySelector('input').value = volume;
+  caixa.querySelector('button').textContent = mudo ? '🔇' : volume < 40 ? '🔉' : '🔊';
+}
+
 function atualizarTile(t, o) {
   const v = t.querySelector('video');
   const temVideo = !!(o.stream && o.stream.getVideoTracks().length);
   const alvo = temVideo ? o.stream : null;
-  v.muted = !!o.mutar;
+  t.dataset.nome = o.nome;
+  const caixaVol = t.querySelector('.vol-tela');
+  if (caixaVol) {
+    const temSom = !o.mutar && !!(o.stream && o.stream.getAudioTracks().length);
+    caixaVol.hidden = !temSom;
+    if (temSom) aplicarVolumeTela(t);
+    else v.muted = true;
+  } else {
+    v.muted = !!o.mutar;
+  }
   if (v.srcObject !== alvo) {
     v.srcObject = alvo;
     if (alvo) v.play().catch(() => {});

@@ -1,16 +1,29 @@
 'use strict';
-// BOLA DETETIVE — tela do jogo (estilo Codenames)
+// BOLA DETETIVE — tela do jogo
 
 MODULOS_JOGO.palavras = (() => {
   let raiz = null;
   let e = null;           // estado vindo do servidor
   let rascunhoPista = ''; // mantém o que o chefe está digitando entre atualizações
   let rascunhoNumero = '1';
-  const NOME = { verde: 'Verde', roxo: 'Roxo', neutra: 'Neutra', assassino: 'Assassino' };
+  let relogio = null;
+  const NOME = { verde: 'Verde', roxo: 'Roxo', inocente: 'Inocente', coringa: 'Coringa', bomba: 'Bomba' };
 
   function montar(el) {
     raiz = criarEl('div', 'det');
     el.append(raiz);
+    relogio = setInterval(atualizarRelogio, 250);
+  }
+
+  function atualizarRelogio() {
+    const el = raiz && raiz.querySelector('.det-relogio');
+    if (!el || !e || !e.prazo) return;
+    const total = (e.pista ? e.tempos[e.modoTempo].chute : e.tempos[e.modoTempo].dica) * 1000;
+    const falta = Math.max(0, e.prazo - agoraServidor());
+    const s = Math.ceil(falta / 1000);
+    el.querySelector('b').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    el.querySelector('i').style.width = Math.min(100, (falta / total) * 100) + '%';
+    el.classList.toggle('urgente', s <= 10);
   }
 
   function atualizar(estado) {
@@ -24,7 +37,7 @@ MODULOS_JOGO.palavras = (() => {
     if (nome !== 'palavras-revelou') return;
     const carta = raiz && raiz.querySelector(`.det-carta[data-i="${d.i}"]`);
     if (carta) carta.classList.add('acabou-de-virar');
-    if (d.cor === 'assassino') raiz.classList.add('tremer');
+    if (d.cor === 'bomba') raiz.classList.add('tremer');
     setTimeout(() => raiz && raiz.classList.remove('tremer'), 700);
   }
 
@@ -33,6 +46,7 @@ MODULOS_JOGO.palavras = (() => {
     raiz.replaceChildren();
     if (e.fase === 'lobby') return desenharLobby();
     raiz.append(desenharPainelTimes(), desenharCentro());
+    atualizarRelogio();
   }
 
   function botaoTime(time, chefe, texto) {
@@ -52,32 +66,44 @@ MODULOS_JOGO.palavras = (() => {
   function desenharLobby() {
     const caixa = criarEl('div', 'det-lobby');
     caixa.append(criarEl('h3', 'titulo-gosma', 'Escolham os times'));
-    caixa.append(criarEl('p', 'sub', 'Cada time precisa de 1 espião-chefe (vê as cores e dá as pistas) e pelo menos 1 agente (adivinha as palavras).'));
+    caixa.append(criarEl('p', 'sub', 'Cada time precisa de 1 detetive-chefe (vê o segredo das cartas e dá as dicas) e pelo menos 1 investigador (adivinha as provas).'));
     const colunas = criarEl('div', 'det-colunas');
     for (const time of ['verde', 'roxo']) {
       const col = criarEl('div', 'det-coluna ' + time);
       col.append(criarEl('h4', '', 'Time ' + NOME[time]));
       const chefe = e.jogadores.find((j) => j.time === time && j.chefe);
       const agentes = e.jogadores.filter((j) => j.time === time && !j.chefe);
-      col.append(criarEl('div', 'det-rotulo', 'Espião-chefe'));
+      col.append(criarEl('div', 'det-rotulo', 'Detetive-chefe'));
       const ulC = criarEl('ul', 'det-lista');
       if (chefe) ulC.append(linhaJogador(chefe));
       else ulC.append(criarEl('li', 'vazio', 'ninguém ainda'));
       col.append(ulC);
-      col.append(criarEl('div', 'det-rotulo', 'Agentes'));
+      col.append(criarEl('div', 'det-rotulo', 'Investigadores'));
       const ulA = criarEl('ul', 'det-lista');
       agentes.forEach((j) => ulA.append(linhaJogador(j)));
       if (!agentes.length) ulA.append(criarEl('li', 'vazio', 'ninguém ainda'));
       col.append(ulA);
       const botoes = criarEl('div', 'det-botoes');
-      if (!chefe) botoes.append(botaoTime(time, true, '🕵️ Ser espião-chefe'));
-      botoes.append(botaoTime(time, false, '🔎 Entrar como agente'));
+      if (!chefe) botoes.append(botaoTime(time, true, '🕵️ Ser detetive-chefe'));
+      botoes.append(botaoTime(time, false, '🔎 Ser investigador'));
       col.append(botoes);
       colunas.append(col);
     }
     caixa.append(colunas);
     const sem = e.jogadores.filter((j) => !j.time);
     if (sem.length) caixa.append(criarEl('p', 'sub', 'Sem time: ' + sem.map((j) => j.nome).join(', ')));
+    // tempo
+    const linhaTempo = criarEl('div', 'det-tempos');
+    linhaTempo.append(criarEl('span', 'det-rotulo', 'Tempo de cada vez'));
+    for (const [modo, t] of Object.entries(e.tempos)) {
+      const b = criarEl('button', 'det-tempo' + (e.modoTempo === modo ? ' escolhido' : ''));
+      b.type = 'button';
+      b.append(criarEl('b', '', t.nome), criarEl('small', '', `dica ${t.dica}s · chutes ${t.chute}s`));
+      b.onclick = () => acaoJogo('tempo', { modo });
+      linhaTempo.append(b);
+    }
+    caixa.append(linhaTempo);
+    caixa.append(desenharLegenda());
     const comecar = criarEl('button', 'primario', '▶ Começar partida');
     comecar.type = 'button';
     comecar.onclick = () => acaoJogo('comecar');
@@ -97,16 +123,17 @@ MODULOS_JOGO.palavras = (() => {
       bloco.append(ul);
       if (!e.eu.time || (e.eu.time === time && !e.eu.chefe)) {
         if (!e.eu.time) bloco.append(botaoTime(time, false, 'Entrar'));
-        else if (!e.jogadores.some((j) => j.time === time && j.chefe)) bloco.append(botaoTime(time, true, 'Virar espião-chefe'));
+        else if (!e.jogadores.some((j) => j.time === time && j.chefe)) bloco.append(botaoTime(time, true, 'Virar detetive-chefe'));
       }
       painel.append(bloco);
     }
     if (e.historico.length) {
       const h = criarEl('div', 'det-historico');
-      h.append(criarEl('div', 'det-rotulo', 'Pistas'));
+      h.append(criarEl('div', 'det-rotulo', 'Dicas'));
       e.historico.forEach((p) => h.append(criarEl('div', 'det-pista-antiga ' + p.time, `${p.palavra} · ${p.numero === 0 ? '∞' : p.numero}`)));
       painel.append(h);
     }
+    painel.append(desenharLegenda());
     return painel;
   }
 
@@ -125,7 +152,8 @@ MODULOS_JOGO.palavras = (() => {
       if (c.euMarquei) carta.classList.add('marcada');
       carta.append(criarEl('span', 'det-palavra', c.palavra));
       if (c.revelada && c.quem) carta.append(criarEl('span', 'det-quem', c.quem));
-      if (c.cor === 'assassino' && (c.revelada || e.eu.chefe || e.fase === 'fim')) carta.append(criarEl('span', 'det-caveira', '💀'));
+      if (c.cor === 'bomba') carta.append(criarEl('span', 'det-icone', '💣'));
+      if (c.cor === 'coringa') carta.append(criarEl('span', 'det-icone', '⭐'));
       if (c.marcas.length) {
         const m = criarEl('span', 'det-marcas');
         c.marcas.forEach((n) => m.append(criarEl('span', 'det-marca', n)));
@@ -158,13 +186,18 @@ MODULOS_JOGO.palavras = (() => {
     barra.classList.add(e.vez);
     const vez = criarEl('span', 'det-vez', `Vez do time ${NOME[e.vez]}`);
     barra.append(vez);
+    const rel = criarEl('span', 'det-relogio');
+    rel.title = e.pista ? 'Tempo para os investigadores chutarem' : 'Tempo para o detetive-chefe dar a dica';
+    rel.append(criarEl('b', '', ''), criarEl('span', 'det-relogio-barra'));
+    rel.querySelector('.det-relogio-barra').append(document.createElement('i'));
+    barra.append(rel);
     const souChefeDaVez = e.eu.chefe && e.eu.time === e.vez;
     if (!e.pista) {
       if (souChefeDaVez) {
         const form = criarEl('form', 'det-form-pista');
         const inp = criarEl('input');
         inp.id = 'det-pista';
-        inp.placeholder = 'Sua pista (1 palavra)';
+        inp.placeholder = 'Sua dica (1 palavra)';
         inp.maxLength = 30;
         inp.autocomplete = 'off';
         inp.value = rascunhoPista;
@@ -174,7 +207,7 @@ MODULOS_JOGO.palavras = (() => {
         sel.append(new Option('∞', '0'));
         sel.value = rascunhoNumero;
         sel.onchange = () => (rascunhoNumero = sel.value);
-        const bt = criarEl('button', 'primario', 'Dar pista');
+        const bt = criarEl('button', 'primario', 'Dar dica');
         form.append(inp, sel, bt);
         form.onsubmit = (ev) => {
           ev.preventDefault();
@@ -183,7 +216,7 @@ MODULOS_JOGO.palavras = (() => {
         };
         barra.append(form);
       } else {
-        barra.append(criarEl('span', 'det-espera', '⏳ Esperando o espião-chefe dar a pista...'));
+        barra.append(criarEl('span', 'det-espera', '⏳ Esperando o detetive-chefe dar a dica...'));
       }
     } else {
       const pista = criarEl('span', 'det-pista-atual');
@@ -201,5 +234,16 @@ MODULOS_JOGO.palavras = (() => {
     return barra;
   }
 
-  return { titulo: '🕵️ Bola Detetive', montar, atualizar, evento, desmontar() { raiz = null; } };
+  function desenharLegenda() {
+    const l = criarEl('div', 'det-legenda');
+    [['verde', 'Provas do Verde'], ['roxo', 'Provas do Roxo'], ['inocente', 'Inocente: passa a vez'],
+      ['coringa', '⭐ Coringa: +1 chute'], ['bomba', '💣 Bomba: perde na hora']].forEach(([c, t]) => {
+      const item = criarEl('span', 'det-leg');
+      item.append(criarEl('i', 'det-leg-cor cor-' + c), textoSpan(t));
+      l.append(item);
+    });
+    return l;
+  }
+
+  return { titulo: '🕵️ Bola Detetive', montar, atualizar, evento, desmontar() { clearInterval(relogio); raiz = null; } };
 })();
