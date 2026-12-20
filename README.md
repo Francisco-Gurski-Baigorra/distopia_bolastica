@@ -1,4 +1,4 @@
-# 🟢 Distopia Bolastica: o seu Discord particular (e nojento)
+# 🟢 Distopia Bolastica: A versão melhorada do Discord!
 
 Canais de texto, salas de voz, **câmera** e **compartilhamento de tela** (com som), só para você e seus amigos, protegido por senha.
 
