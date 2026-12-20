@@ -222,11 +222,14 @@ io.use((socket, next) => {
 // ---------- Pessoas online ----------
 const usuarios = new Map(); // socket.id -> dados públicos
 const enviarUsuarios = () => io.emit('usuarios', [...usuarios.values()]);
+const jogos = require('./jogos')(io, usuarios);
 
 io.on('connection', (socket) => {
   const eu = { id: socket.id, nome: socket.data.nome, voz: null, mudo: false, camId: null, telaId: null };
   usuarios.set(socket.id, eu);
   console.log(`+ ${eu.nome} entrou`);
+
+  jogos.conectar(socket, eu);
 
   socket.emit('inicio', {
     nome: cfg.nome,
@@ -417,6 +420,7 @@ io.on('connection', (socket) => {
     eu.voz = null;
     eu.camId = null;
     eu.telaId = null;
+    jogos.saiuDaSala(socket.id, sala);
   }
 
   socket.on('entrar-voz', (canal) => {
@@ -428,6 +432,7 @@ io.on('connection', (socket) => {
     socket.emit('pares', pares);
     socket.emit('musica', { canal, ...estadoMusica(canal) });
     socket.emit('reels', { canal, ...(reels.get(canal) || { dono: null }) });
+    jogos.entrouNaSala(socket, canal);
     enviarUsuarios();
   });
 

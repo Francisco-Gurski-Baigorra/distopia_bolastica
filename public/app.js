@@ -46,6 +46,7 @@ function conectar(nome, senha) {
   if (socket) { socket.removeAllListeners(); socket.disconnect(); }
   meuNome = nome;
   socket = io({ auth: { nome, senha } });
+  if (window.registrarJogos) registrarJogos(socket);
 
   socket.on('connect_error', (err) => {
     const msgs = {
@@ -806,6 +807,7 @@ function sairVoz(avisarServidor = true) {
   micStream = camStream = telaStream = null;
   canalVoz = null;
   musica = null;
+  if (window.fecharJogoLocal) fecharJogoLocal();
   meuReels = false;
   reelsAtual = { dono: null };
   sincronizarMusica();

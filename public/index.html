@@ -73,6 +73,7 @@
         <button id="bt-cam" title="Ligar/desligar câmera">📷</button>
         <button id="bt-tela" title="Compartilhar tela">🖥️</button>
         <button id="bt-reels" title="Modo Reels (Instagram / TikTok)">📱</button>
+        <button id="bt-jogos" title="Jogos">🎮</button>
         <button id="bt-sair" class="perigo" title="Sair da sala de voz">📞</button>
       </div>
     </div>
@@ -91,6 +92,17 @@
         <span id="faixa-reels-texto"></span>
         <button id="bt-reels-sair" type="button" class="perigo-btn" hidden>Sair do Modo Reels</button>
       </div>
+      <div id="area-jogo" class="area-jogo" hidden>
+        <div class="jogo-topo">
+          <b id="jogo-titulo" class="titulo-gosma"></b>
+          <span class="espaco"></span>
+          <button id="bt-jogo-cheia" type="button" title="Tela cheia">⛶ Tela cheia</button>
+          <button id="bt-jogo-min" type="button" title="Esconder o jogo e ver as câmeras">📷 Ver câmeras</button>
+          <button id="bt-jogo-fechar" type="button" class="perigo-btn" title="Fechar o jogo para todos">✕ Fechar jogo</button>
+        </div>
+        <div id="jogo-conteudo" class="jogo-conteudo"></div>
+      </div>
+      <button id="bt-jogo-voltar" type="button" class="bt-jogo-voltar" hidden>🎮 Voltar para o jogo</button>
       <div id="grade" class="grade" title="Clique duas vezes num vídeo para ver em tela cheia"></div>
     </section>
     <section class="chat">
@@ -146,6 +158,31 @@
   </form>
 </dialog>
 
+<dialog id="dlg-jogos">
+  <form method="dialog" class="cartao cartao-largo">
+    <h2 class="titulo-gosma">🎮 Jogos da call</h2>
+    <p class="sub">O jogo abre para todo mundo que está na sala de voz.</p>
+    <div class="lista-jogos">
+      <button type="button" class="cartao-jogo" data-jogo="palavras">
+        <span class="icone-jogo">🕵️</span><b>Bola Detetive</b>
+        <small>Dois times, espiões-chefes dão pistas de uma palavra e os agentes acham as cartas certas. Cuidado com o assassino!</small>
+        <em>4+ jogadores</em>
+      </button>
+      <button type="button" class="cartao-jogo" data-jogo="bola">
+        <span class="icone-jogo">⚽</span><b>Fut dos Bola</b>
+        <small>Futebol por turnos com física. Todo mundo mira ao mesmo tempo e depois a jogada acontece. 3 gols vence.</small>
+        <em>2+ jogadores</em>
+      </button>
+      <button type="button" class="cartao-jogo" data-jogo="kart">
+        <span class="icone-jogo">🏎️</span><b>Bola Kart</b>
+        <small>Corrida 3D de 3 voltas com turbo, itens e poças de gosma para atrapalhar os amigos.</small>
+        <em>1 a 8 pilotos</em>
+      </button>
+    </div>
+    <button class="secundario">Fechar</button>
+  </form>
+</dialog>
+
 <dialog id="dlg-perfil">
   <form method="dialog" class="cartao">
     <h2 class="titulo-gosma">Seu perfil</h2>
@@ -164,5 +201,9 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://www.youtube.com/iframe_api" async></script>
 <script src="app.js"></script>
+<script src="jogos/jogos.js"></script>
+<script src="jogos/detetive.js"></script>
+<script src="jogos/fut.js"></script>
+<script src="jogos/kart.js"></script>
 </body>
 </html>
