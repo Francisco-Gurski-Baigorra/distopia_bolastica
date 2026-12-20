@@ -51,6 +51,7 @@ O programa roda no **seu computador**. Seus amigos não instalam nada: eles só 
 ## Dicas e limites
 
 - **Quantas pessoas?** O vídeo vai direto de um amigo para o outro, sem passar por servidor. Isso funciona muito bem para **até 5 ou 6 pessoas** com câmera ligada ao mesmo tempo. Só voz aguenta mais gente.
+- **Som da tela:** o navegador só manda som quando você compartilha uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema", só no Windows). Compartilhando uma **janela** sozinha (ex.: só o jogo), o Chrome não pega o som: para jogo com som, compartilhe a tela inteira. Se começar sem som, o Distopia avisa.
 - **Jogos em tela cheia:** se a tela compartilhada ficar preta, coloque o jogo em modo **"janela sem bordas"** (borderless) ou compartilhe a tela inteira.
 - **Eco no som da tela:** ao compartilhar a tela inteira com áudio do sistema, seus amigos podem ouvir a própria voz de volta. Prefira compartilhar só a **janela do jogo**.
 - **Celular:** dá para entrar, conversar, falar e ver as telas, mas a maioria dos celulares não deixa compartilhar a tela pelo navegador.

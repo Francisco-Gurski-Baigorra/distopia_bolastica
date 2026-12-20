@@ -741,7 +741,7 @@ function aviso(texto) {
   el.className = 'aviso';
   el.textContent = texto;
   $('#avisos').append(el);
-  setTimeout(() => el.remove(), 5000);
+  setTimeout(() => el.remove(), texto.startsWith('🔇') ? 12000 : 5000);
 }
 
 // ================= Voz, câmera e tela =================
@@ -872,6 +872,7 @@ async function alternarTela() {
   if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
   telaStream = s;
   const video = telaStream.getVideoTracks()[0];
+  if (!telaStream.getAudioTracks().length) avisarSemSom(video);
   if (video) {
     video.contentHint = 'motion'; // prioriza fluidez (jogos)
     video.addEventListener('ended', pararTela); // botão "parar" do navegador
@@ -880,6 +881,18 @@ async function alternarTela() {
   enviarEstado();
   atualizarPainel();
   desenharVideos();
+}
+
+// Explica por que a tela foi compartilhada sem som e o que escolher da próxima vez
+function avisarSemSom(video) {
+  const tipo = video && video.getSettings ? video.getSettings().displaySurface : '';
+  if (tipo === 'window') {
+    aviso('🔇 Janela não manda som. Para ter som: pare e compartilhe a TELA INTEIRA marcando "Compartilhar áudio do sistema".');
+  } else if (tipo === 'browser') {
+    aviso('🔇 Sem som: pare e compartilhe de novo marcando "Compartilhar áudio da guia".');
+  } else {
+    aviso('🔇 Sem som: pare e compartilhe de novo marcando a opção de compartilhar áudio.');
+  }
 }
 
 function pararTela() {
@@ -971,7 +984,7 @@ $('#bt-reels-comecar').onclick = async () => {
     aviso(resposta.motivo || 'Não deu para entrar no Modo Reels.');
     return;
   }
-  if (!s.getAudioTracks().length) aviso('Sem áudio: da próxima vez, marque "Compartilhar áudio da guia".');
+  if (!s.getAudioTracks().length) avisarSemSom(s.getVideoTracks()[0]);
   $('#dlg-reels').close();
   if (telaStream) pararTela();
   meuReels = true;
