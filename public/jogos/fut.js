@@ -1,28 +1,36 @@
 'use strict';
-// FUT DOS BOLA — tela do jogo (estilo Bobble League)
+// FUT DOS BOLA — tela do jogo
 
 MODULOS_JOGO.bola = (() => {
-  const COR = { verde: '#7fdc1f', roxo: '#a55eea' };
-  const NOME = { verde: 'Verde', roxo: 'Roxo' };
+  const COR = { laranja: '#ff8a3d', azul: '#3fa3ff' };
+  const COR_ESCURA = { laranja: '#a84a12', azul: '#1d5a9e' };
+  const NOME = { laranja: 'Laranja', azul: 'Azul' };
   const MARGEM_X = 80;
-  const MARGEM_Y = 40;
+  const MARGEM_Y = 46;
   const SETA_MAX = 190; // tamanho da seta em força máxima (unidades do campo)
+  const MS_QUADRO = 1000 / 30;
 
-  let raiz, canvas, ctx2d, barra, lobby, e = null, raf = null;
-  let anim = null;        // { quadros, inicio, gol, jogadas }
-  let arrastando = null;  // { peca, dx, dy }
+  let raiz, canvas, ctx2d, barra, lobby, area, acoesPeca;
+  let e = null, raf = null;
+  let anim = null;        // { quadros, inicio, gol, jogadas, muralhas, impactos, golIdx, sons: Set }
+  let arrastando = null;  // { peca, x0, y0, dx, dy, moveu }
+  let selecionada = null; // id da peça com o menu de poderes aberto
+  let tipoLocal = {};     // peça -> 'normal' | 'super' (escolha local antes de mirar)
   let golMostrado = 0;
   let confetes = [];
-  let escala = 1, offX = 0, offY = 0;
+  let escala = 1, offX = 0, offY = 0, dpr = 1;
   let observador = null;
+  let ultimoSegundo = null;
 
   function montar(el) {
     raiz = criarEl('div', 'fut');
     barra = criarEl('div', 'fut-barra');
-    const area = criarEl('div', 'fut-area');
+    area = criarEl('div', 'fut-area');
     canvas = criarEl('canvas', 'fut-canvas');
     lobby = criarEl('div', 'fut-lobby');
-    area.append(canvas, lobby);
+    acoesPeca = criarEl('div', 'fut-acoes-peca');
+    acoesPeca.hidden = true;
+    area.append(canvas, acoesPeca, lobby);
     raiz.append(barra, area);
     el.append(raiz);
     ctx2d = canvas.getContext('2d');
@@ -30,7 +38,11 @@ MODULOS_JOGO.bola = (() => {
     canvas.addEventListener('pointermove', mover);
     canvas.addEventListener('pointerup', soltar);
     canvas.addEventListener('pointercancel', () => (arrastando = null));
-    canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    canvas.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      const pc = minhaPecaEm(paraCampo(ev));
+      if (pc) alternarMuralha(pc.id);
+    });
     observador = new ResizeObserver(redimensionar);
     observador.observe(area);
     raf = requestAnimationFrame(quadro);
@@ -46,96 +58,226 @@ MODULOS_JOGO.bola = (() => {
     const fasAntes = e && e.fase;
     e = estado;
     e.pecas.forEach((p) => p.donoNome && imagemAvatar(p.donoNome));
-    if (fasAntes !== 'mirando') arrastando = null;
+    if (e.fase !== 'mirando') { arrastando = null; selecionada = null; }
+    if (fasAntes !== 'mirando' && e.fase === 'mirando') { tipoLocal = {}; ultimoSegundo = null; }
     if (!fasAntes) redimensionar();
     desenharBarra();
     desenharLobby();
+    desenharAcoesPeca();
   }
 
   function evento(nome, d) {
+    if (nome === 'bola-inicio') {
+      Som.tocar('apito', true);
+      return;
+    }
     if (nome !== 'bola-sim') return;
-    anim = { quadros: d.quadros, inicio: performance.now() + 700, gol: d.gol, jogadas: d.jogadas };
+    let golIdx = -1;
+    if (d.gol) golIdx = d.quadros.findIndex((q) => q[0] < -e.campo.R_BOLA || q[0] > e.campo.L + e.campo.R_BOLA);
+    anim = { ...d, inicio: performance.now() + 700, golIdx, sons: new Set() };
     golMostrado = 0;
     arrastando = null;
+    selecionada = null;
+    desenharAcoesPeca();
+    Som.tocar('apito', false);
   }
 
   // ---------- Barra de cima ----------
+  function pilhaAvatares(time) {
+    const p = criarEl('span', 'fut-pilha');
+    e.jogadores.filter((j) => j.time === time).slice(0, 5).forEach((j) => {
+      const a = elAvatar(j.nome, 24);
+      a.title = j.nome;
+      if (j.pronto && e.fase === 'mirando') a.classList.add('pronto');
+      p.append(a);
+    });
+    return p;
+  }
+
   function desenharBarra() {
     barra.replaceChildren();
     const placar = criarEl('div', 'fut-placar');
     placar.append(
-      criarEl('span', 'fut-time verde', NOME.verde), criarEl('b', 'fut-gols', `${e.placar.verde} x ${e.placar.roxo}`), criarEl('span', 'fut-time roxo', NOME.roxo),
+      pilhaAvatares('laranja'),
+      criarEl('span', 'fut-time laranja titulo', NOME.laranja),
+      criarEl('b', 'fut-gols laranja', String(e.placar.laranja)),
+      criarEl('span', 'fut-x', 'x'),
+      criarEl('b', 'fut-gols azul', String(e.placar.azul)),
+      criarEl('span', 'fut-time azul titulo', NOME.azul),
+      pilhaAvatares('azul'),
     );
     barra.append(placar);
     const status = criarEl('div', 'fut-status');
     if (e.fase === 'mirando') {
       const ativos = e.jogadores.filter((j) => j.time);
       const prontos = ativos.filter((j) => j.pronto).length;
+      const rel = criarEl('span', 'fut-relogio');
+      rel.append(icone('timer'), criarEl('b', '', ''));
+      status.append(rel);
       if (e.meuTime) {
-        status.append(criarEl('span', '', '🎯 Arraste a partir dos SEUS bonecos para mirar'));
-        const eu_ = e.jogadores.find((j) => j.id === eu);
-        const bt = criarEl('button', eu_ && eu_.pronto ? 'secundario' : 'primario', eu_ && eu_.pronto ? '✓ Pronto (cancelar)' : 'Pronto!');
-        bt.type = 'button';
-        bt.onclick = () => acaoJogo('pronto');
+        if (e.usos) {
+          const poderes = criarEl('span', 'fut-poderes');
+          const sp = criarEl('span', 'fut-poder' + (e.usos.super ? '' : ' esgotado'));
+          sp.title = 'Super chutes que seu time ainda pode usar';
+          sp.append(icone('zap'), textoSpan(String(e.usos.super)));
+          const mu = criarEl('span', 'fut-poder' + (e.usos.muralha ? '' : ' esgotado'));
+          mu.title = 'Muralhas que seu time ainda pode usar';
+          mu.append(icone('shield'), textoSpan(String(e.usos.muralha)));
+          poderes.append(sp, mu);
+          status.append(poderes);
+        }
+        const euJ = e.jogadores.find((j) => j.id === eu);
+        const pronto = euJ && euJ.pronto;
+        const bt = botaoIcone(pronto ? 'check' : 'circle-play', pronto ? 'Pronto (cancelar)' : 'Pronto!', pronto ? 'secundario' : 'primario');
+        bt.onclick = () => { Som.tocar('clique'); acaoJogo('pronto'); };
         status.append(bt);
       } else {
-        status.append(criarEl('span', '', '👀 Assistindo'));
+        const v = criarEl('span', 'fut-dica');
+        v.append(icone('eye'), document.createTextNode(' Assistindo'));
+        status.append(v);
       }
       status.append(criarEl('span', 'fut-prontos', `${prontos}/${ativos.length} prontos`));
-      status.append(criarEl('span', 'fut-relogio', ''));
     } else if (e.fase === 'animando') {
-      status.append(criarEl('span', '', '⚽ Lá vai a jogada!'));
+      const s = criarEl('span', 'fut-dica');
+      s.append(icone('bola'), document.createTextNode(' Lá vai a jogada!'));
+      status.append(s);
     } else if (e.fase === 'fim') {
-      status.append(criarEl('b', 'fut-vencedor ' + e.vencedor, `🏆 Time ${NOME[e.vencedor]} venceu!`));
-      const bt = criarEl('button', 'primario', 'Jogar de novo');
-      bt.type = 'button';
-      bt.onclick = () => acaoJogo('comecar');
-      status.append(bt);
+      const b = criarEl('b', 'fut-vencedor ' + e.vencedor);
+      b.append(icone('trophy'), document.createTextNode(` Time ${NOME[e.vencedor]} venceu!`));
+      status.append(b);
     } else {
-      status.append(criarEl('span', '', `Primeiro a fazer ${e.meta} gols vence`));
+      status.append(criarEl('span', 'fut-dica', `Primeiro a fazer ${e.meta} gols vence`));
     }
     barra.append(status);
   }
 
   function desenharLobby() {
-    lobby.hidden = e.fase !== 'lobby';
+    lobby.hidden = e.fase !== 'lobby' && e.fase !== 'fim';
     if (lobby.hidden) return;
     lobby.replaceChildren();
     const caixa = criarEl('div', 'fut-caixa');
-    caixa.append(criarEl('h3', 'titulo-gosma', 'Escolha seu time'));
-    caixa.append(criarEl('p', 'sub', 'Cada time tem 3 bonecos. Com mais gente no time, os bonecos são divididos entre vocês.'));
+    if (e.fase === 'fim') {
+      const r = criarEl('div', 'fut-resultado ' + e.vencedor);
+      r.append(icone('trophy'), criarEl('b', 'titulo', `Time ${NOME[e.vencedor]} venceu`), criarEl('span', 'fut-res-placar titulo', `${e.placar.laranja} x ${e.placar.azul}`));
+      caixa.append(r);
+    } else {
+      caixa.append(criarEl('h3', 'titulo', 'Escolha seu time'));
+    }
+    caixa.append(criarEl('p', 'sub', 'Cada time tem 3 bonecos. Com mais gente no time, os bonecos são divididos entre vocês (cada boneco mostra a foto do dono).'));
     const cols = criarEl('div', 'fut-cols');
-    for (const time of ['verde', 'roxo']) {
+    for (const time of ['laranja', 'azul']) {
       const col = criarEl('div', 'fut-col ' + time);
-      col.append(criarEl('h4', '', 'Time ' + NOME[time]));
+      col.append(criarEl('h4', 'titulo', 'Time ' + NOME[time]));
       const ul = criarEl('ul', 'det-lista');
       const membros = e.jogadores.filter((j) => j.time === time);
       membros.forEach((j) => {
         const li = criarEl('li', j.id === eu ? 'sou-eu' : '');
-        li.append(elAvatar(j.nome, 20), textoSpan(j.nome));
+        li.append(elAvatar(j.nome, 22), textoSpan(j.nome));
         ul.append(li);
       });
       if (!membros.length) ul.append(criarEl('li', 'vazio', 'ninguém ainda'));
-      const bt = criarEl('button', 'det-bt ' + time, e.meuTime === time ? '✓ Você está aqui' : 'Entrar no time ' + NOME[time]);
+      const aqui = e.meuTime === time;
+      const bt = criarEl('button', 'bt-time ' + time);
       bt.type = 'button';
+      bt.append(icone(aqui ? 'check' : 'user-plus'), document.createTextNode(aqui ? ' Você está aqui' : ' Entrar no time ' + NOME[time]));
       bt.onclick = () => acaoJogo('time', { time });
       col.append(ul, bt);
       cols.append(col);
     }
     caixa.append(cols);
-    caixa.append(criarEl('p', 'sub', 'Como jogar: arraste a partir dos seus bonecos para mirar (quanto maior a seta, mais forte). Todos miram ao mesmo tempo, sem ver a mira do adversário. Depois clique em Pronto!'));
-    const comecar = criarEl('button', 'primario', '▶ Começar partida');
-    comecar.type = 'button';
+    const opcoes = criarEl('div', 'fut-opcoes');
+    const grupo = (rotulo, lista, atual, chave, fmt) => {
+      const g = criarEl('div', 'fut-grupo');
+      g.append(criarEl('span', 'det-rotulo', rotulo));
+      lista.forEach((v) => {
+        const b = criarEl('button', 'chip' + (v === atual ? ' ativa' : ''), fmt(v));
+        b.type = 'button';
+        b.onclick = () => acaoJogo('opcoes', { meta: chave === 'meta' ? v : e.meta, tempo: chave === 'tempo' ? v : e.tempoMira });
+        g.append(b);
+      });
+      return g;
+    };
+    opcoes.append(grupo('Gols para vencer', e.opcoes.metas, e.meta, 'meta', (v) => `${v} gols`));
+    opcoes.append(grupo('Tempo para mirar', e.opcoes.tempos, e.tempoMira, 'tempo', (v) => `${v}s`));
+    caixa.append(opcoes);
+    const regras = criarEl('ul', 'fut-regras');
+    [['move', 'Arraste a partir dos seus bonecos para mirar. Quanto maior a seta, mais forte.'],
+      ['eye-off', 'Todo mundo mira ao mesmo tempo, sem ver a mira do adversário.'],
+      ['zap', 'Super chute: clique no boneco e ative. Bem mais forte (3 por partida).'],
+      ['shield', 'Muralha: o boneco fica parado e vira uma parede nessa rodada (3 por partida). Atalho: botão direito.'],
+    ].forEach(([ic, t]) => {
+      const li = criarEl('li');
+      li.append(icone(ic), textoSpan(t));
+      regras.append(li);
+    });
+    caixa.append(regras);
+    const botoes = criarEl('div', 'det-acoes-lobby');
+    const sortear = botaoIcone('shuffle', 'Sortear times', 'secundario');
+    sortear.onclick = () => acaoJogo('embaralhar');
+    const comecar = botaoIcone(e.fase === 'fim' ? 'rotate-ccw' : 'circle-play', e.fase === 'fim' ? 'Jogar de novo' : 'Começar partida', 'primario');
     comecar.onclick = () => acaoJogo('comecar');
-    caixa.append(comecar);
+    botoes.append(sortear, comecar);
+    caixa.append(botoes);
     lobby.append(caixa);
+  }
+
+  // ---------- Menu de poderes da peça ----------
+  function desenharAcoesPeca() {
+    if (!acoesPeca) return;
+    const pc = selecionada && e && e.fase === 'mirando' && !anim && e.pecas.find((p) => p.id === selecionada && p.dono === eu);
+    acoesPeca.hidden = !pc;
+    if (!pc) return;
+    acoesPeca.replaceChildren();
+    const ehMuralha = e.muralhas.includes(pc.id);
+    const jogada = e.jogadas.find((j) => j.peca === pc.id);
+    const ehSuper = (jogada ? jogada.tipo : tipoLocal[pc.id]) === 'super';
+    const sp = botaoIcone('zap', 'Super chute', 'fut-bt-poder' + (ehSuper ? ' ativo' : ''), 'Chute muito mais forte (gasta 1 do time quando a jogada acontece)');
+    sp.disabled = ehMuralha || (!ehSuper && e.usos && e.usos.super <= 0);
+    sp.onclick = () => alternarSuper(pc.id);
+    const mu = botaoIcone('shield', 'Muralha', 'fut-bt-poder' + (ehMuralha ? ' ativo' : ''), 'O boneco não se mexe e vira uma parede nesta rodada');
+    mu.disabled = !ehMuralha && e.usos && e.usos.muralha <= 0;
+    mu.onclick = () => alternarMuralha(pc.id);
+    const ap = botaoIcone('x', '', 'fut-bt-poder', 'Apagar a mira deste boneco');
+    ap.disabled = !jogada;
+    ap.onclick = () => { acaoJogo('mirar', { peca: pc.id, dx: 0, dy: 0 }); e.jogadas = e.jogadas.filter((j) => j.peca !== pc.id); desenharAcoesPeca(); };
+    acoesPeca.append(sp, mu, ap);
+    posicionarAcoes();
+  }
+
+  function posicionarAcoes() {
+    if (acoesPeca.hidden || !selecionada) return;
+    const pc = e.pecas.find((p) => p.id === selecionada);
+    if (!pc) return;
+    const sx = (pc.x * escala + offX) / dpr;
+    const sy = (pc.y * escala + offY) / dpr;
+    const raio = (e.campo.R_PECA * escala) / dpr;
+    const acima = sy - raio - 52 > 0;
+    acoesPeca.style.left = Math.max(4, Math.min(area.clientWidth - acoesPeca.offsetWidth - 4, sx - acoesPeca.offsetWidth / 2)) + 'px';
+    acoesPeca.style.top = (acima ? sy - raio - 50 : sy + raio + 26) + 'px';
+  }
+
+  function alternarSuper(peca) {
+    const jogada = e.jogadas.find((j) => j.peca === peca);
+    const atual = jogada ? jogada.tipo : tipoLocal[peca] || 'normal';
+    const novo = atual === 'super' ? 'normal' : 'super';
+    tipoLocal[peca] = novo;
+    if (jogada) {
+      jogada.tipo = novo;
+      acaoJogo('mirar', { peca, dx: jogada.dx, dy: jogada.dy, tipo: novo });
+    }
+    Som.tocar(novo === 'super' ? 'turbo' : 'clique');
+    desenharAcoesPeca();
+  }
+
+  function alternarMuralha(peca) {
+    acaoJogo('muralha', { peca });
+    Som.tocar('escudo');
   }
 
   // ---------- Coordenadas ----------
   function redimensionar() {
     if (!canvas || !e) return;
-    const area = canvas.parentElement;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = area.clientWidth * dpr;
     canvas.height = area.clientHeight * dpr;
     canvas.style.width = area.clientWidth + 'px';
@@ -145,11 +287,12 @@ MODULOS_JOGO.bola = (() => {
     escala = Math.min(canvas.width / L, canvas.height / A);
     offX = (canvas.width - e.campo.L * escala) / 2;
     offY = (canvas.height - e.campo.A * escala) / 2;
+    posicionarAcoes();
   }
   function paraCampo(ev) {
     const r = canvas.getBoundingClientRect();
-    const dpr = canvas.width / r.width;
-    return { x: ((ev.clientX - r.left) * dpr - offX) / escala, y: ((ev.clientY - r.top) * dpr - offY) / escala };
+    const k = canvas.width / r.width;
+    return { x: ((ev.clientX - r.left) * k - offX) / escala, y: ((ev.clientY - r.top) * k - offY) / escala };
   }
 
   // ---------- Mira ----------
@@ -158,10 +301,21 @@ MODULOS_JOGO.bola = (() => {
     return e.pecas.find((pc) => pc.dono === eu && Math.hypot(pc.x - p.x, pc.y - p.y) < e.campo.R_PECA + 12);
   }
   function apertar(ev) {
+    if (ev.button !== 0) return;
     const pc = minhaPecaEm(paraCampo(ev));
-    if (!pc) return;
+    if (!pc) {
+      if (selecionada) { selecionada = null; desenharAcoesPeca(); }
+      return;
+    }
+    if (e.muralhas.includes(pc.id)) {
+      selecionada = pc.id;
+      desenharAcoesPeca();
+      return;
+    }
     canvas.setPointerCapture(ev.pointerId);
-    arrastando = { peca: pc.id, x0: pc.x, y0: pc.y, dx: 0, dy: 0 };
+    arrastando = { peca: pc.id, x0: pc.x, y0: pc.y, dx: 0, dy: 0, moveu: false };
+    selecionada = pc.id;
+    acoesPeca.hidden = true;
   }
   function mover(ev) {
     const p = paraCampo(ev);
@@ -172,21 +326,45 @@ MODULOS_JOGO.bola = (() => {
     let dx = (p.x - arrastando.x0) / SETA_MAX;
     let dy = (p.y - arrastando.y0) / SETA_MAX;
     const t = Math.hypot(dx, dy);
+    if (t > 0.12) arrastando.moveu = true;
     if (t > 1) { dx /= t; dy /= t; }
     arrastando.dx = dx;
     arrastando.dy = dy;
   }
   function soltar() {
     if (!arrastando) return;
-    const { peca, dx, dy } = arrastando;
-    acaoJogo('mirar', { peca, dx, dy }); // seta minúscula = apagar a mira
-    const local = e.jogadas.filter((j) => j.peca !== peca);
-    if (Math.hypot(dx, dy) >= 0.04) local.push({ peca, dx, dy });
-    e.jogadas = local;
+    const { peca, dx, dy, moveu } = arrastando;
     arrastando = null;
+    if (moveu) {
+      const antiga = e.jogadas.find((j) => j.peca === peca);
+      const tipo = antiga ? antiga.tipo : tipoLocal[peca] || 'normal';
+      acaoJogo('mirar', { peca, dx, dy, tipo });
+      e.jogadas = e.jogadas.filter((j) => j.peca !== peca);
+      e.jogadas.push({ peca, dx, dy, tipo });
+    }
+    desenharAcoesPeca();
   }
 
-  // ---------- Desenho do campo ----------
+  // Previsão simples: linha reta (com rebote nas laterais) até onde o boneco pararia sozinho
+  function previsao(p, dx, dy, tipo) {
+    const f = e.fisica.FORCA_MAX * (tipo === 'super' ? e.fisica.SUPER : 1);
+    let vx = dx * f, vy = dy * f, x = p.x, y = p.y;
+    const pts = [[x, y]];
+    const r = e.campo.R_PECA;
+    for (let i = 0; i < 500 && Math.hypot(vx, vy) > 0.04; i++) {
+      x += vx; y += vy;
+      if (y < r) { y = r; vy = Math.abs(vy) * 0.8; }
+      if (y > e.campo.A - r) { y = e.campo.A - r; vy = -Math.abs(vy) * 0.8; }
+      if (x < r) { x = r; vx = Math.abs(vx) * 0.8; }
+      if (x > e.campo.L - r) { x = e.campo.L - r; vx = -Math.abs(vx) * 0.8; }
+      vx *= e.fisica.ATRITO; vy *= e.fisica.ATRITO;
+      if (i % 4 === 0) pts.push([x, y]);
+    }
+    pts.push([x, y]);
+    return pts;
+  }
+
+  // ---------- Desenho ----------
   function quadro(agora) {
     raf = requestAnimationFrame(quadro);
     if (!e || !canvas.width) {
@@ -199,69 +377,115 @@ MODULOS_JOGO.bola = (() => {
     g.setTransform(escala, 0, 0, escala, offX, offY);
     desenharCampo(g);
 
-    // posições: da animação ou do estado
     let bola = e.bola;
     let pos = new Map(e.pecas.map((p) => [p.id, p]));
-    let mostrarSetas = e.fase === 'mirando' ? e.jogadas : [];
+    let setas = e.fase === 'mirando' ? e.jogadas : [];
+    let muralhas = e.muralhas;
+    let replay = false;
     if (anim) {
       const t = agora - anim.inicio;
-      const i = t < 0 ? 0 : Math.min(anim.quadros.length - 1, Math.floor(t / (1000 / 30)));
-      const q = anim.quadros[i];
-      bola = { x: q[0], y: q[1] };
-      pos = new Map(e.pecas.map((p, k) => [p.id, { ...p, x: q[2 + k * 2], y: q[3 + k * 2] }]));
+      const n = anim.quadros.length;
+      const fimNormal = n * MS_QUADRO;
+      let i;
+      muralhas = anim.muralhas;
       if (t < 0) {
-        mostrarSetas = anim.jogadas; // revela a mira de todo mundo antes da jogada
+        i = 0;
+        setas = anim.jogadas; // revela a mira de todo mundo antes da jogada
+      } else if (t <= fimNormal) {
+        i = Math.min(n - 1, Math.floor(t / MS_QUADRO));
+        tocarSons(i);
+      } else if (anim.gol && t > fimNormal + 1000) {
+        // replay em câmera lenta do lance do gol
+        const ini = Math.max(0, n - 90);
+        const tr = t - fimNormal - 1000;
+        i = ini + Math.floor(tr / (MS_QUADRO * 2));
+        replay = true;
+        if (i >= n) { anim = null; i = n - 1; }
       } else {
-        if (anim.gol && !golMostrado && (bola.x < -e.campo.R_BOLA || bola.x > e.campo.L + e.campo.R_BOLA)) {
+        i = n - 1;
+        if (!anim.gol && t > fimNormal + 250) anim = null;
+      }
+      const q = (anim || { quadros: [] }).quadros[i] || null;
+      if (q) {
+        bola = { x: q[0], y: q[1] };
+        pos = new Map(e.pecas.map((p, k) => [p.id, { ...p, x: q[2 + k * 2], y: q[3 + k * 2] }]));
+        if (anim.gol && !replay && !golMostrado && i >= anim.golIdx && anim.golIdx >= 0) {
           golMostrado = agora;
           soltarConfete(anim.gol, bola);
+          Som.tocar('torcida');
+          setTimeout(() => Som.tocar('apito', true), 250);
         }
-        if (i >= anim.quadros.length - 1 && t > anim.quadros.length * (1000 / 30) + (anim.gol ? 2600 : 700)) anim = null;
       }
     }
 
-    // setas
-    for (const s of mostrarSetas) {
+    // mira (setas + previsão)
+    for (const s of setas) {
       const p = pos.get(s.peca);
-      if (p && !(arrastando && arrastando.peca === s.peca)) desenharSeta(g, p, s.dx, s.dy, COR[p.time], 0.75);
+      if (p && !(arrastando && arrastando.peca === s.peca)) desenharSeta(g, p, s.dx, s.dy, s.tipo, 0.85, false);
     }
-    if (arrastando) {
+    if (arrastando && arrastando.moveu) {
       const p = pos.get(arrastando.peca);
-      if (p) desenharSeta(g, p, arrastando.dx, arrastando.dy, '#fff', 1);
+      const jog = e.jogadas.find((j) => j.peca === arrastando.peca);
+      const tipo = jog ? jog.tipo : tipoLocal[arrastando.peca] || 'normal';
+      if (p) desenharSeta(g, p, arrastando.dx, arrastando.dy, tipo, 1, true);
     }
 
-    // peças
-    for (const p of pos.values()) desenharPeca(g, p, agora);
+    for (const p of pos.values()) desenharPeca(g, p, agora, muralhas.includes(p.id));
     desenharBola(g, bola);
     desenharConfetes(g);
 
-    if (golMostrado && agora - golMostrado < 2400) desenharGol(g, agora - golMostrado);
+    if (golMostrado && agora - golMostrado < 2400 && !replay) desenharGol(g, agora - golMostrado);
+    if (replay) desenharReplay(g, agora);
     if (e.fase === 'mirando' && !anim) atualizarRelogio();
+    posicionarAcoes();
+  }
+
+  function tocarSons(i) {
+    if (!anim.sons.has('chutes')) {
+      anim.sons.add('chutes');
+      const maior = anim.jogadas.reduce((m, j) => Math.max(m, Math.hypot(j.dx, j.dy) * (j.tipo === 'super' ? 1.5 : 1)), 0);
+      if (maior) Som.tocar('chute', Math.min(1.4, maior));
+      if (anim.jogadas.some((j) => j.tipo === 'super')) Som.tocar('turbo');
+    }
+    for (const [qi, forca] of anim.impactos) {
+      if (qi <= i && !anim.sons.has(qi)) {
+        anim.sons.add(qi);
+        Som.tocar('chute', forca);
+      }
+    }
   }
 
   function desenharCampo(g) {
     const { L, A, GOL_Y1, GOL_Y2, FUNDO_GOL } = e.campo;
-    // gramado com listras de gosma
+    // borda ao redor (arquibancada de chiclete)
+    g.fillStyle = '#2a1a2e';
+    g.beginPath(); g.roundRect(-MARGEM_X + 10, -MARGEM_Y + 8, L + MARGEM_X * 2 - 20, A + MARGEM_Y * 2 - 16, 40); g.fill();
+    // gramado listrado
     for (let i = 0; i < 10; i++) {
-      g.fillStyle = i % 2 ? '#2f6b12' : '#2a6010';
+      g.fillStyle = i % 2 ? '#3f8f3a' : '#47a042';
       g.fillRect((L / 10) * i, 0, L / 10 + 1, A);
     }
-    // manchas
-    g.fillStyle = 'rgba(194,255,74,0.06)';
-    [[180, 120, 60], [760, 460, 80], [520, 80, 40], [300, 500, 55]].forEach(([x, y, r]) => {
-      g.beginPath(); g.ellipse(x, y, r, r * 0.6, 0.4, 0, Math.PI * 2); g.fill();
+    // manchas de chiclete e meleca (nojento, mas fofo)
+    [[180, 120, 26, '#ff6fae'], [760, 470, 30, '#ff6fae'], [520, 70, 18, '#a6d14b'], [300, 510, 22, '#a6d14b'], [880, 110, 16, '#ff6fae']].forEach(([x, y, r, c]) => {
+      g.globalAlpha = 0.22;
+      g.fillStyle = c;
+      g.beginPath(); g.ellipse(x, y, r * 1.4, r, 0.4, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(x + r * 1.3, y + r * 0.6, r * 0.35, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
     });
-    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.strokeStyle = 'rgba(255,255,255,0.8)';
     g.lineWidth = 4;
     g.strokeRect(0, 0, L, A);
     g.beginPath(); g.moveTo(L / 2, 0); g.lineTo(L / 2, A); g.stroke();
     g.beginPath(); g.arc(L / 2, A / 2, 80, 0, Math.PI * 2); g.stroke();
-    g.fillStyle = 'rgba(255,255,255,0.75)';
+    g.fillStyle = 'rgba(255,255,255,0.8)';
     g.beginPath(); g.arc(L / 2, A / 2, 5, 0, Math.PI * 2); g.fill();
     g.strokeRect(0, A / 2 - 150, 140, 300);
     g.strokeRect(L - 140, A / 2 - 150, 140, 300);
-    // gols
-    for (const [x, time] of [[-FUNDO_GOL, 'verde'], [L, 'roxo']]) {
+    g.beginPath(); g.arc(140, A / 2, 60, -Math.PI / 2.6, Math.PI / 2.6); g.stroke();
+    g.beginPath(); g.arc(L - 140, A / 2, 60, Math.PI - Math.PI / 2.6, Math.PI + Math.PI / 2.6); g.stroke();
+    // gols (o gol da esquerda é defendido pelo laranja)
+    for (const [x, time] of [[-FUNDO_GOL, 'laranja'], [L, 'azul']]) {
       g.fillStyle = 'rgba(0,0,0,0.45)';
       g.fillRect(x, GOL_Y1, FUNDO_GOL, GOL_Y2 - GOL_Y1);
       g.strokeStyle = 'rgba(255,255,255,0.25)';
@@ -278,40 +502,73 @@ MODULOS_JOGO.bola = (() => {
     }
   }
 
-  function desenharSeta(g, p, dx, dy, cor, alfa) {
+  function desenharSeta(g, p, dx, dy, tipo, alfa, comPrevisao) {
+    const ehSuper = tipo === 'super';
+    const cor = ehSuper ? '#ffd23f' : (comPrevisao ? '#ffffff' : COR[p.time]);
+    if (comPrevisao) {
+      const pts = previsao(p, dx, dy, tipo);
+      g.save();
+      g.globalAlpha = 0.35;
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      g.setLineDash([4, 10]);
+      g.beginPath();
+      pts.forEach(([x, y], k) => (k ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.stroke();
+      g.setLineDash([]);
+      const [fx, fy] = pts[pts.length - 1];
+      g.beginPath(); g.arc(fx, fy, e.campo.R_PECA, 0, Math.PI * 2); g.stroke();
+      g.restore();
+    }
     const fx = p.x + dx * SETA_MAX;
     const fy = p.y + dy * SETA_MAX;
     const ang = Math.atan2(dy, dx);
     g.save();
     g.globalAlpha = alfa;
+    if (ehSuper) { g.shadowColor = '#ffd23f'; g.shadowBlur = 18; }
     g.strokeStyle = cor;
     g.fillStyle = cor;
-    g.lineWidth = 7;
+    g.lineWidth = ehSuper ? 10 : 7;
     g.lineCap = 'round';
-    g.setLineDash([14, 10]);
+    g.setLineDash(ehSuper ? [] : [14, 10]);
     g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(fx, fy); g.stroke();
     g.setLineDash([]);
+    const ponta = ehSuper ? 22 : 16;
     g.beginPath();
-    g.moveTo(fx + Math.cos(ang) * 16, fy + Math.sin(ang) * 16);
-    g.lineTo(fx + Math.cos(ang + 2.4) * 16, fy + Math.sin(ang + 2.4) * 16);
-    g.lineTo(fx + Math.cos(ang - 2.4) * 16, fy + Math.sin(ang - 2.4) * 16);
+    g.moveTo(fx + Math.cos(ang) * ponta, fy + Math.sin(ang) * ponta);
+    g.lineTo(fx + Math.cos(ang + 2.4) * ponta, fy + Math.sin(ang + 2.4) * ponta);
+    g.lineTo(fx + Math.cos(ang - 2.4) * ponta, fy + Math.sin(ang - 2.4) * ponta);
     g.closePath(); g.fill();
+    if (ehSuper) {
+      g.shadowBlur = 0;
+      g.font = '700 16px Fredoka, Nunito, sans-serif';
+      g.textAlign = 'center';
+      g.lineWidth = 4;
+      g.strokeStyle = 'rgba(0,0,0,.7)';
+      g.strokeText('SUPER', fx, fy - 20);
+      g.fillStyle = '#ffd23f';
+      g.fillText('SUPER', fx, fy - 20);
+    }
     g.restore();
   }
 
-  function desenharPeca(g, p, agora) {
+  function desenharPeca(g, p, agora, ehMuralha) {
     const r = e.campo.R_PECA;
     const meu = p.dono === eu && e.fase === 'mirando' && !anim;
     g.save();
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.beginPath(); g.ellipse(p.x + 4, p.y + 7, r, r * 0.8, 0, 0, Math.PI * 2); g.fill();
     if (meu) {
-      g.strokeStyle = 'rgba(255,255,255,' + (0.45 + 0.35 * Math.sin(agora / 200)) + ')';
-      g.lineWidth = 4;
+      const sel = selecionada === p.id;
+      g.strokeStyle = sel ? '#ff6fae' : 'rgba(255,255,255,' + (0.45 + 0.35 * Math.sin(agora / 200)) + ')';
+      g.lineWidth = sel ? 5 : 4;
       g.beginPath(); g.arc(p.x, p.y, r + 9, 0, Math.PI * 2); g.stroke();
     }
     g.fillStyle = COR[p.time];
     g.beginPath(); g.arc(p.x, p.y, r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = COR_ESCURA[p.time];
+    g.lineWidth = 3;
+    g.stroke();
     if (p.donoNome) {
       g.save();
       g.beginPath(); g.arc(p.x, p.y, r - 5, 0, Math.PI * 2); g.clip();
@@ -321,14 +578,29 @@ MODULOS_JOGO.bola = (() => {
       g.fillStyle = 'rgba(0,0,0,0.3)';
       g.beginPath(); g.arc(p.x, p.y, r - 5, 0, Math.PI * 2); g.fill();
     }
+    if (ehMuralha) {
+      // anel de tijolos em volta
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + agora / 3000;
+        g.save();
+        g.translate(p.x + Math.cos(a) * (r + 8), p.y + Math.sin(a) * (r + 8));
+        g.rotate(a + Math.PI / 2);
+        g.fillStyle = k % 2 ? '#b9a48a' : '#9c8669';
+        g.strokeStyle = '#4b3b2a';
+        g.lineWidth = 2;
+        g.beginPath(); g.roundRect(-8, -5, 16, 10, 3); g.fill(); g.stroke();
+        g.restore();
+      }
+    }
     if (p.donoNome) {
-      g.font = 'bold 15px Nunito, sans-serif';
+      g.font = '700 15px Nunito, sans-serif';
       g.textAlign = 'center';
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(0,0,0,0.7)';
-      g.strokeText(p.donoNome, p.x, p.y + r + 18);
+      const yy = p.y + r + (ehMuralha ? 30 : 18);
+      g.strokeText(p.donoNome, p.x, yy);
       g.fillStyle = '#fff';
-      g.fillText(p.donoNome, p.x, p.y + r + 18);
+      g.fillText(p.donoNome, p.x, yy);
     }
     g.restore();
   }
@@ -339,10 +611,10 @@ MODULOS_JOGO.bola = (() => {
     g.beginPath(); g.ellipse(b.x + 3, b.y + 5, r, r * 0.8, 0, 0, Math.PI * 2); g.fill();
     const grad = g.createRadialGradient(b.x - 5, b.y - 5, 2, b.x, b.y, r);
     grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(1, '#cfd8c4');
+    grad.addColorStop(1, '#d9d2c6');
     g.fillStyle = grad;
     g.beginPath(); g.arc(b.x, b.y, r, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#222';
+    g.fillStyle = '#2a1f2e';
     g.beginPath(); g.arc(b.x, b.y, 4.5, 0, Math.PI * 2); g.fill();
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
@@ -354,7 +626,7 @@ MODULOS_JOGO.bola = (() => {
     for (let i = 0; i < 90; i++) {
       confetes.push({
         x: b.x, y: b.y, vx: (Math.random() - 0.5) * 22, vy: (Math.random() - 0.9) * 18,
-        cor: Math.random() < 0.6 ? COR[time] : '#fff', vida: 90 + Math.random() * 40,
+        cor: Math.random() < 0.6 ? COR[time] : (Math.random() < 0.5 ? '#fff' : '#ff6fae'), vida: 90 + Math.random() * 40,
       });
     }
   }
@@ -373,24 +645,48 @@ MODULOS_JOGO.bola = (() => {
     g.save();
     g.translate(L / 2, A / 2);
     g.scale(s, s);
-    g.font = '120px Creepster, Impact, fantasy';
+    g.font = '700 128px Fredoka, Impact, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.lineWidth = 10;
-    g.strokeStyle = '#000';
+    g.lineWidth = 12;
+    g.strokeStyle = '#2a1a2e';
     g.strokeText('GOOOL!', 0, 0);
-    g.fillStyle = anim ? COR[anim.gol] : '#c2ff4a';
+    g.fillStyle = anim && anim.gol ? COR[anim.gol] : '#ff6fae';
     g.fillText('GOOOL!', 0, 0);
     g.restore();
   }
 
-  function atualizarRelogio() {
-    const el = barra.querySelector('.fut-relogio');
-    if (!el) return;
-    const s = Math.max(0, Math.ceil((e.fimMira - agoraServidor()) / 1000));
-    el.textContent = `⏱ ${s}s`;
-    el.classList.toggle('urgente', s <= 5);
+  function desenharReplay(g, agora) {
+    const { L, A } = e.campo;
+    g.save();
+    g.fillStyle = 'rgba(0,0,0,0.55)';
+    g.fillRect(-MARGEM_X, -MARGEM_Y, L + MARGEM_X * 2, 34);
+    g.fillRect(-MARGEM_X, A + MARGEM_Y - 34, L + MARGEM_X * 2, 34);
+    g.font = '700 24px Fredoka, sans-serif';
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.fillStyle = Math.floor(agora / 500) % 2 ? '#ff5d6c' : '#fff';
+    g.beginPath(); g.arc(-MARGEM_X + 30, -MARGEM_Y + 17, 7, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff';
+    g.fillText('REPLAY', -MARGEM_X + 46, -MARGEM_Y + 18);
+    g.restore();
   }
 
-  return { titulo: '⚽ Fut dos Bola', montar, atualizar, evento, desmontar };
+  function atualizarRelogio() {
+    const el = barra.querySelector('.fut-relogio b');
+    if (!el) return;
+    const s = Math.max(0, Math.ceil((e.fimMira - agoraServidor()) / 1000));
+    el.textContent = `${s}s`;
+    el.parentElement.classList.toggle('urgente', s <= 5);
+    if (s !== ultimoSegundo) {
+      if (s <= 5 && s > 0 && e.meuTime) Som.tocar(s <= 2 ? 'tiqueForte' : 'tique');
+      ultimoSegundo = s;
+    }
+  }
+
+  return {
+    titulo: 'Fut dos Bola', icone: 'bola', trilha: 'fut',
+    montar, atualizar, evento, desmontar,
+    avatares() { /* o campo é redesenhado a cada quadro com as fotos novas */ },
+  };
 })();

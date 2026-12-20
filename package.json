@@ -1,11 +1,12 @@
 {
-  "name": "meucord",
-  "version": "1.0.0",
+  "name": "distopia-bolastica",
+  "version": "3.0.0",
   "private": true,
-  "description": "Um Discord só seu e dos seus amigos: texto, voz, câmera e compartilhamento de tela.",
+  "description": "Distopia Bolastica: um Discord só seu e dos seus amigos, com voz, câmera, tela, música e jogos.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "link-com-nome": "node abrir-com-nome.js"
   },
   "dependencies": {
     "express": "^4.21.2",

@@ -20,6 +20,12 @@ const ARQ_AVATARES = path.join(PASTA_DADOS, 'avatares.json');
 const PASTA_FIGURINHAS = path.join(PASTA_DADOS, 'figurinhas');
 const ARQ_FIGURINHAS = path.join(PASTA_DADOS, 'figurinhas.json');
 const PASTA_FIXAS = path.join(PASTA, 'public', 'figurinhas-fixas');
+const PASTA_IMAGENS = path.join(PASTA_DADOS, 'imagens');
+const ARQ_ESTAT = path.join(PASTA_DADOS, 'estatisticas.json');
+const SONS_SOUNDBOARD = ['buzina', 'badumtss', 'fracasso', 'plateia', 'pum', 'grilo', 'sirene', 'drama', 'boing', 'risada'];
+
+// Aviso que aparece no canto da tela: texto + nome do ícone
+const av = (texto, icone) => ({ texto, icone });
 
 // ---------- Configuração ----------
 // Quem baixar do GitHub não recebe o configuracao.json (ele tem a senha);
@@ -186,8 +192,9 @@ app.disable('x-powered-by');
 app.use(express.static(path.join(PASTA, 'public')));
 app.use('/avatares', express.static(PASTA_AVATARES, { maxAge: '365d' }));
 app.use('/figurinhas', express.static(PASTA_FIGURINHAS, { maxAge: '365d' }));
+app.use('/imagens', express.static(PASTA_IMAGENS, { maxAge: '365d' }));
 const servidor = http.createServer(app);
-const io = new Server(servidor, { maxHttpBufferSize: 3e6 });
+const io = new Server(servidor, { maxHttpBufferSize: 4e6 });
 
 // ---------- Senha ----------
 function senhaConfere(s) {
@@ -222,10 +229,49 @@ io.use((socket, next) => {
 // ---------- Pessoas online ----------
 const usuarios = new Map(); // socket.id -> dados públicos
 const enviarUsuarios = () => io.emit('usuarios', [...usuarios.values()]);
-const jogos = require('./jogos')(io, usuarios);
+
+// ---------- Estatísticas: horas em call, jogando e online ----------
+const estat = lerJson(ARQ_ESTAT, {}); // chave do apelido -> registro
+function registro(nome) {
+  const k = chaveAvatar(nome);
+  if (!estat[k]) estat[k] = { nome, call: 0, jogando: 0, online: 0, mensagens: 0, vitorias: {}, desde: Date.now(), ultimo: Date.now() };
+  estat[k].nome = nome;
+  if (!estat[k].vitorias) estat[k].vitorias = {};
+  return estat[k];
+}
+const jogos = require('./jogos')(io, usuarios, {
+  vitoria(id, tipo) {
+    const u = usuarios.get(id);
+    if (!u) return;
+    const r = registro(u.nome);
+    r.vitorias[tipo] = (r.vitorias[tipo] || 0) + 1;
+    salvarJson(ARQ_ESTAT, estat);
+  },
+});
+let ultimoTick = Date.now();
+setInterval(() => {
+  const agora = Date.now();
+  const dt = Math.min(60, (agora - ultimoTick) / 1000);
+  ultimoTick = agora;
+  const vistos = new Set();
+  for (const u of usuarios.values()) {
+    const k = chaveAvatar(u.nome);
+    if (vistos.has(k)) continue; // a mesma pessoa em duas abas conta uma vez só
+    vistos.add(k);
+    const r = registro(u.nome);
+    r.online += dt;
+    r.ultimo = agora;
+    if (u.voz) r.call += dt;
+    if (u.voz && jogos.estaJogando(u.id)) r.jogando += dt;
+  }
+  if (vistos.size) salvarJson(ARQ_ESTAT, estat);
+}, 10000);
 
 io.on('connection', (socket) => {
-  const eu = { id: socket.id, nome: socket.data.nome, voz: null, mudo: false, camId: null, telaId: null };
+  const eu = { id: socket.id, nome: socket.data.nome, voz: null, mudo: false, surdo: false, camId: null, telaId: null };
+  const envios = []; // horários das últimas mensagens (anti-spam)
+  let ultimoDigitando = 0;
+  let ultimoSom = 0;
   usuarios.set(socket.id, eu);
   console.log(`+ ${eu.nome} entrou`);
 
@@ -242,24 +288,97 @@ io.on('connection', (socket) => {
   });
   enviarUsuarios();
 
+  const acharCanal = (canal) => historico[canal] && canaisTexto.some((c) => c.id === canal);
+
   socket.on('mensagem', (dados) => {
-    const { canal, texto, figurinha } = dados || {};
-    if (!historico[canal] || !canaisTexto.some((c) => c.id === canal)) return;
-    const m = { id: crypto.randomUUID(), autor: eu.nome, ts: Date.now() };
+    const { canal, texto, figurinha, imagem, resposta } = dados || {};
+    if (!acharCanal(canal)) return;
+    const agora = Date.now();
+    while (envios.length && agora - envios[0] > 5000) envios.shift();
+    if (envios.length >= 8) return socket.emit('aviso', av('Calma! Muitas mensagens seguidas.', 'hourglass'));
+    envios.push(agora);
+    const m = { id: crypto.randomUUID(), autor: eu.nome, ts: agora };
+    const t = String(texto || '').trim().slice(0, 2000);
     if (figurinha) {
       const fig = listaFigurinhas().find((f) => f.id === figurinha);
       if (!fig) return;
       m.fig = fig.url;
+    } else if (imagem) {
+      const tipo = /^data:(image\/(?:jpeg|png|webp|gif));base64,/.exec(typeof imagem === 'string' ? imagem : '');
+      if (!tipo || imagem.length > 3800000) return socket.emit('aviso', av('Essa imagem é grande demais.', 'triangle-alert'));
+      const ext = EXTENSOES[tipo[1]];
+      const buf = Buffer.from(imagem.slice(tipo[0].length), 'base64');
+      if (!confereImagem(buf, ext)) return socket.emit('aviso', av('Esse arquivo não parece ser uma imagem.', 'triangle-alert'));
+      try {
+        fs.mkdirSync(PASTA_IMAGENS, { recursive: true });
+        fs.writeFileSync(path.join(PASTA_IMAGENS, `${m.id}.${ext}`), buf);
+      } catch (e) {
+        console.error('Erro ao salvar imagem:', e.message);
+        return;
+      }
+      m.img = `/imagens/${m.id}.${ext}`;
+      if (t) m.texto = t;
     } else {
-      const t = String(texto || '').trim().slice(0, 2000);
       if (!t) return;
       m.texto = t;
     }
+    if (resposta) {
+      const orig = historico[canal].find((x) => x.id === resposta);
+      if (orig) m.resposta = { id: orig.id, autor: orig.autor, trecho: orig.texto ? orig.texto.slice(0, 90) : orig.img ? '[imagem]' : '[figurinha]' };
+    }
     historico[canal].push(m);
     const excesso = historico[canal].length - cfg.maxHistorico;
-    if (excesso > 0) historico[canal].splice(0, excesso);
+    if (excesso > 0) {
+      for (const velha of historico[canal].splice(0, excesso)) {
+        if (velha.img) fs.rm(path.join(PASTA_DADOS, velha.img), { force: true }, () => {});
+      }
+    }
     io.emit('mensagem', { canal, m });
+    registro(eu.nome).mensagens++;
     salvarHistorico();
+  });
+
+  socket.on('editar-mensagem', (dados) => {
+    const { canal, id, texto } = dados || {};
+    if (!acharCanal(canal)) return;
+    const m = historico[canal].find((x) => x.id === id);
+    const t = String(texto || '').trim().slice(0, 2000);
+    if (!m || m.autor !== eu.nome || m.fig || (!t && !m.img)) return;
+    m.texto = t || undefined;
+    m.editado = true;
+    io.emit('mensagem-editada', { canal, id, texto: m.texto || '' });
+    salvarHistorico();
+  });
+
+  socket.on('apagar-mensagem', (dados) => {
+    const { canal, id } = dados || {};
+    if (!acharCanal(canal)) return;
+    const i = historico[canal].findIndex((x) => x.id === id && x.autor === eu.nome);
+    if (i < 0) return;
+    const [m] = historico[canal].splice(i, 1);
+    if (m.img) fs.rm(path.join(PASTA_DADOS, m.img), { force: true }, () => {});
+    io.emit('mensagem-apagada', { canal, id });
+    salvarHistorico();
+  });
+
+  socket.on('digitando', (canal) => {
+    if (!acharCanal(canal) || Date.now() - ultimoDigitando < 2000) return;
+    ultimoDigitando = Date.now();
+    socket.broadcast.emit('digitando', { canal, nome: eu.nome });
+  });
+
+  socket.on('estatisticas', (cb) => {
+    if (typeof cb !== 'function') return;
+    cb({ lista: Object.values(estat).map((r) => ({
+      nome: r.nome, call: Math.round(r.call), jogando: Math.round(r.jogando), online: Math.round(r.online),
+      mensagens: r.mensagens, vitorias: r.vitorias, desde: r.desde, ultimo: r.ultimo,
+    })) });
+  });
+
+  socket.on('soundboard', (som) => {
+    if (!eu.voz || !SONS_SOUNDBOARD.includes(som) || Date.now() - ultimoSom < 1500) return;
+    ultimoSom = Date.now();
+    io.to(eu.voz).emit('soundboard', { som, nome: eu.nome });
   });
 
   socket.on('renomear-canal', (dados) => {
@@ -300,10 +419,10 @@ io.on('connection', (socket) => {
 
   socket.on('nova-figurinha', (foto) => {
     const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,/.exec(typeof foto === 'string' ? foto : '');
-    if (!m || foto.length > 2800000) return socket.emit('aviso', 'Essa figurinha é grande demais (máximo 2 MB).');
+    if (!m || foto.length > 2800000) return socket.emit('aviso', av('Essa figurinha é grande demais (máximo 2 MB).', 'triangle-alert'));
     const ext = EXTENSOES[m[1]];
     const buf = Buffer.from(foto.slice(m[0].length), 'base64');
-    if (!confereImagem(buf, ext)) return socket.emit('aviso', 'Esse arquivo não parece ser uma imagem.');
+    if (!confereImagem(buf, ext)) return socket.emit('aviso', av('Esse arquivo não parece ser uma imagem.', 'triangle-alert'));
     const id = crypto.randomUUID();
     try {
       fs.mkdirSync(PASTA_FIGURINHAS, { recursive: true });
@@ -333,15 +452,15 @@ io.on('connection', (socket) => {
     const canal = eu.voz;
     if (!canal) return;
     const videoId = idDoYoutube(link);
-    if (!videoId) return socket.emit('aviso', 'Esse link não é do YouTube. Copie o link do vídeo e cole aqui.');
+    if (!videoId) return socket.emit('aviso', av('Esse link não é do YouTube. Copie o link do vídeo e cole aqui.', 'triangle-alert'));
     const e = estadoMusica(canal);
-    if (e.fila.length >= 100) return socket.emit('aviso', 'A fila já tem 100 músicas.');
+    if (e.fila.length >= 100) return socket.emit('aviso', av('A fila já tem 100 músicas.', 'list-ordered'));
     const titulo = await tituloDoYoutube(videoId);
     if (eu.voz !== canal) return;
     const item = { id: crypto.randomUUID(), videoId, titulo, quem: eu.nome };
     if (!e.atual) tocarItem(canal, item);
     else e.fila.push(item);
-    io.to(canal).emit('aviso', `🎵 ${eu.nome} colocou: ${titulo}`);
+    io.to(canal).emit('aviso', av(`${eu.nome} colocou: ${titulo}`, 'music'));
     enviarMusica(canal);
   });
 
@@ -363,7 +482,7 @@ io.on('connection', (socket) => {
 
   socket.on('musica-pular', () => {
     if (!eu.voz || !estadoMusica(eu.voz).atual) return;
-    io.to(eu.voz).emit('aviso', `⏭ ${eu.nome} pulou a música`);
+    io.to(eu.voz).emit('aviso', av(`${eu.nome} pulou a música`, 'skip-forward'));
     avancarMusica(eu.voz);
     enviarMusica(eu.voz);
   });
@@ -380,7 +499,7 @@ io.on('connection', (socket) => {
     const e = eu.voz && estadoMusica(eu.voz);
     const { id, erro } = dados || {};
     if (!e || !e.atual || e.atual.id !== id) return;
-    if (erro) io.to(eu.voz).emit('aviso', `⚠️ "${e.atual.titulo}" não pode tocar fora do YouTube. Pulando...`);
+    if (erro) io.to(eu.voz).emit('aviso', av(`"${e.atual.titulo}" não pode tocar fora do YouTube. Pulando...`, 'triangle-alert'));
     avancarMusica(eu.voz);
     enviarMusica(eu.voz);
   });
@@ -392,7 +511,7 @@ io.on('connection', (socket) => {
     if (atual && atual.dono !== socket.id) return responder({ ok: false, motivo: `${atual.nome} já está no Modo Reels nessa sala.` });
     const plat = plataforma === 'tiktok' ? 'TikTok' : 'Instagram';
     reels.set(eu.voz, { dono: socket.id, nome: eu.nome, plataforma: plat });
-    io.to(eu.voz).emit('aviso', `📱 ${eu.nome} entrou no Modo Reels (${plat})`);
+    io.to(eu.voz).emit('aviso', av(`${eu.nome} entrou no Modo Reels (${plat})`, 'smartphone'));
     enviarReels(eu.voz);
     responder({ ok: true });
   });
@@ -402,7 +521,7 @@ io.on('connection', (socket) => {
     const atual = reels.get(eu.voz);
     if (!atual || atual.dono !== socket.id) return;
     reels.delete(eu.voz);
-    io.to(eu.voz).emit('aviso', `📱 ${eu.nome} saiu do Modo Reels`);
+    io.to(eu.voz).emit('aviso', av(`${eu.nome} saiu do Modo Reels`, 'smartphone'));
     enviarReels(eu.voz);
   }
   socket.on('reels-parar', pararReels);
@@ -452,6 +571,7 @@ io.on('connection', (socket) => {
   socket.on('estado', (e) => {
     if (!eu.voz || !e) return;
     eu.mudo = !!e.mudo;
+    eu.surdo = !!e.surdo;
     eu.camId = typeof e.camId === 'string' ? e.camId.slice(0, 100) : null;
     eu.telaId = typeof e.telaId === 'string' ? e.telaId.slice(0, 100) : null;
     enviarUsuarios();
@@ -469,7 +589,8 @@ servidor.listen(cfg.porta, () => {
   console.log('');
   console.log(`  ${cfg.nome} está no ar!`);
   console.log(`  Abra no seu navegador:  http://localhost:${cfg.porta}`);
-  console.log('  Para seus amigos entrarem, rode também o "abrir-para-amigos".');
+  console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos"');
+  console.log('  (ou o "2b-link-com-nome", que cria https://distopia-bolastica.loca.lt).');
   if (cfg.senha === 'troque-esta-senha') {
     console.log('');
     console.log('  ATENÇÃO: troque a senha no arquivo configuracao.json antes de chamar os amigos!');

@@ -1,8 +1,8 @@
 'use strict';
-// BOLA DETETIVE — dois times (Verde e Roxo). Cada time tem um detetive-chefe que vê o
+// BOLA DETETIVE — dois times (Laranja e Azul). Cada time tem um detetive-chefe que vê o
 // segredo de todas as 24 cartas e dá dicas de UMA palavra + um número. Os investigadores
 // tentam achar as provas do próprio time. Cartas: provas de cada time, inocentes,
-// 2 coringas (⭐ dão +1 chute) e 1 Bomba de Gosma (💣 quem revelar perde na hora).
+// 2 coringas (dão +1 chute) e 1 Bomba (quem revelar perde na hora).
 // Cada vez tem tempo: acabou, passa para o outro time.
 
 const LISTA = require('./palavras-lista');
@@ -14,9 +14,9 @@ const embaralhar = (a) => {
   }
   return a;
 };
-const outro = (t) => (t === 'verde' ? 'roxo' : 'verde');
+const outro = (t) => (t === 'laranja' ? 'azul' : 'laranja');
 const semAcento = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const NOME_TIME = { verde: 'Verde', roxo: 'Roxo' };
+const NOME_TIME = { laranja: 'Laranja', azul: 'Azul' };
 const TEMPOS = {
   rapido: { dica: 60, chute: 75, nome: 'Rápido' },
   normal: { dica: 90, chute: 120, nome: 'Normal' },
@@ -35,7 +35,7 @@ function iniciarVez(j) {
   j.prazo = Date.now() + t;
   j.timer = setTimeout(() => {
     if (j.fase !== 'jogando' || j.pista) return;
-    j.ctx.aviso(`⏰ O detetive-chefe do time ${NOME_TIME[j.vez]} não deu a dica a tempo!`);
+    j.ctx.aviso(`O detetive-chefe do time ${NOME_TIME[j.vez]} não deu a dica a tempo!`, 'timer');
     passarVez(j);
     j.ctx.enviar();
   }, t);
@@ -48,7 +48,7 @@ function iniciarChutes(j) {
   j.prazo = Date.now() + t;
   j.timer = setTimeout(() => {
     if (j.fase !== 'jogando' || !j.pista) return;
-    j.ctx.aviso(`⏰ Acabou o tempo do time ${NOME_TIME[j.vez]}!`);
+    j.ctx.aviso(`Acabou o tempo do time ${NOME_TIME[j.vez]}!`, 'timer');
     passarVez(j);
     j.ctx.enviar();
   }, t);
@@ -65,7 +65,10 @@ function terminar(j, vencedor, motivo) {
   j.vencedor = vencedor;
   j.motivo = motivo;
   j.pista = null;
-  j.ctx.aviso(`🏆 Time ${NOME_TIME[vencedor]} venceu o Bola Detetive!`);
+  j.placarNoite[vencedor]++;
+  j.ctx.aviso(`Time ${NOME_TIME[vencedor]} venceu o Bola Detetive!`, 'trophy');
+  j.ctx.vitoria([...j.jogadores].filter(([id, p]) => p.time === vencedor && j.ctx.naSala(id)).map(([id]) => id));
+  j.ctx.evento('palavras-fim', { vencedor });
 }
 
 function passarVez(j) {
@@ -77,7 +80,7 @@ function passarVez(j) {
 
 function montarTabuleiro(j) {
   const palavras = embaralhar([...new Set(LISTA)]).slice(0, 24);
-  const primeiro = Math.random() < 0.5 ? 'verde' : 'roxo';
+  const primeiro = Math.random() < 0.5 ? 'laranja' : 'azul';
   const cores = embaralhar([
     ...Array(8).fill(primeiro),
     ...Array(7).fill(outro(primeiro)),
@@ -105,7 +108,7 @@ module.exports = {
 
   criar(ctx) {
     return { ctx, fase: 'lobby', jogadores: new Map(), cartas: [], vez: null, pista: null, vencedor: null, motivo: '',
-      historico: [], modoTempo: 'normal', prazo: 0, timer: null };
+      historico: [], modoTempo: 'normal', prazo: 0, timer: null, placarNoite: { laranja: 0, azul: 0 } };
   },
 
   acao(j, id, acao, d) {
@@ -113,24 +116,33 @@ module.exports = {
     const nome = j.ctx.nome(id);
 
     if (acao === 'time') {
-      const time = d.time === 'verde' || d.time === 'roxo' ? d.time : null;
+      const time = d.time === 'laranja' || d.time === 'azul' ? d.time : null;
       let chefe = !!d.chefe && !!time;
       if (j.fase === 'jogando' && p && p.chefe) return j.ctx.avisar(id, 'O detetive-chefe não pode trocar no meio da partida.');
       if (chefe && equipe(j, time).chefe && equipe(j, time).chefe[0] !== id) return j.ctx.avisar(id, 'Esse time já tem detetive-chefe.');
       if (chefe && j.fase === 'jogando' && !(p && p.time === time)) chefe = false; // no meio do jogo só vira chefe do próprio time
       j.jogadores.set(id, { time, chefe });
+    } else if (acao === 'embaralhar') {
+      if (j.fase === 'jogando') return;
+      const ids = embaralhar(j.ctx.membros().map((m) => m.id));
+      j.jogadores.clear();
+      ids.forEach((mid, i) => {
+        const time = i % 2 === 0 ? 'laranja' : 'azul';
+        j.jogadores.set(mid, { time, chefe: i < 2 });
+      });
+      j.ctx.aviso(`${nome} sorteou os times!`, 'shuffle');
     } else if (acao === 'tempo') {
       if (j.fase === 'jogando' || !TEMPOS[d.modo]) return;
       j.modoTempo = d.modo;
     } else if (acao === 'comecar') {
       if (j.fase === 'jogando') return;
-      for (const t of ['verde', 'roxo']) {
+      for (const t of ['laranja', 'azul']) {
         const e = equipe(j, t);
         if (!e.chefe) return j.ctx.avisar(id, `O time ${NOME_TIME[t]} precisa de um detetive-chefe.`);
         if (!e.agentes.length) return j.ctx.avisar(id, `O time ${NOME_TIME[t]} precisa de pelo menos um investigador.`);
       }
       montarTabuleiro(j);
-      j.ctx.aviso(`🕵️ Começou! O time ${NOME_TIME[j.vez]} começa.`);
+      j.ctx.aviso(`Começou! O time ${NOME_TIME[j.vez]} começa.`, 'detetive');
     } else if (acao === 'pista') {
       if (j.fase !== 'jogando' || j.pista || !p || !p.chefe || p.time !== j.vez) return;
       const palavra = String(d.palavra || '').trim().toUpperCase().slice(0, 30);
@@ -142,6 +154,7 @@ module.exports = {
       j.historico.unshift({ time: j.vez, palavra, numero });
       j.historico = j.historico.slice(0, 30);
       iniciarChutes(j);
+      j.ctx.evento('palavras-dica', { palavra, numero, time: j.vez });
     } else if (acao === 'marcar' || acao === 'revelar') {
       if (j.fase !== 'jogando' || !j.pista || !p || p.chefe || p.time !== j.vez) return;
       const c = j.cartas[d.i | 0];
@@ -155,14 +168,14 @@ module.exports = {
         c.marcas.clear();
         j.ctx.evento('palavras-revelou', { i: d.i | 0, cor: c.cor, quem: nome });
         if (c.cor === 'bomba') {
-          terminar(j, outro(j.vez), `${nome} explodiu a BOMBA DE GOSMA 💣`);
+          terminar(j, outro(j.vez), `${nome} explodiu a BOMBA`);
         } else if (c.cor === 'coringa') {
           j.pista.chutes += 1; // coringa: +1 chute e continua a vez
-          j.ctx.aviso(`⭐ ${nome} achou um CORINGA! +1 chute para o time ${NOME_TIME[j.vez]}`);
-        } else if (restantes(j, 'verde') === 0) {
-          terminar(j, 'verde', 'O time Verde achou todas as provas');
-        } else if (restantes(j, 'roxo') === 0) {
-          terminar(j, 'roxo', 'O time Roxo achou todas as provas');
+          j.ctx.aviso(`${nome} achou um CORINGA! +1 chute para o time ${NOME_TIME[j.vez]}`, 'star');
+        } else if (restantes(j, 'laranja') === 0) {
+          terminar(j, 'laranja', 'O time Laranja achou todas as provas');
+        } else if (restantes(j, 'azul') === 0) {
+          terminar(j, 'azul', 'O time Azul achou todas as provas');
         } else if (c.cor === j.vez) {
           j.pista.chutes -= 1;
           if (j.pista.chutes <= 0) passarVez(j);
@@ -190,6 +203,10 @@ module.exports = {
     j.jogadores.delete(id);
   },
 
+  participantes(j) {
+    return [...j.jogadores].filter(([, p]) => p.time).map(([id]) => id);
+  },
+
   destruir(j) {
     limparTimer(j);
   },
@@ -214,10 +231,11 @@ module.exports = {
       vencedor: j.vencedor,
       motivo: j.motivo,
       historico: j.historico,
-      restantes: j.cartas.length ? { verde: restantes(j, 'verde'), roxo: restantes(j, 'roxo') } : null,
+      restantes: j.cartas.length ? { laranja: restantes(j, 'laranja'), azul: restantes(j, 'azul') } : null,
       prazo: j.fase === 'jogando' ? j.prazo : 0,
       modoTempo: j.modoTempo,
       tempos: TEMPOS,
+      placarNoite: j.placarNoite,
     };
   },
 };

@@ -1,5 +1,6 @@
 'use strict';
-// Distopia Bolastica — aplicativo no navegador.
+// Distopia Bolastica — núcleo do aplicativo: login, canais, chat, perfil, horas e configurações.
+// A parte de voz/vídeo fica em voz.js, o bot de música em musica.js e os sons em sons.js.
 
 const $ = (s) => document.querySelector(s);
 const guardar = {
@@ -19,25 +20,14 @@ const historico = {};
 const naoLidas = {};
 let avatares = {}; // chave (apelido em hex) -> versão
 let figurinhas = [];
-let reelsAtual = { dono: null };   // quem está no Modo Reels na minha sala
-let meuReels = false;              // a minha transmissão de tela é o Modo Reels?
-let plataformaEscolhida = null;
-let membrosVozAntes = { sala: null, ids: new Set() };
-
-// Mídia local
-let micStream = null;
-let camStream = null;
-let telaStream = null;
-let mudo = false;
-const pares = new Map(); // id -> { pc, polite, fazendoOferta, ignorarOferta, envios, streams }
-
-const temMidia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
-const temTela = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+let respondendo = null; // { id, autor, trecho }
+let conectadoAntes = false;
 
 // ================= Login =================
 $('#in-nome').value = guardar.get('nome') || '';
 $('#form-login').addEventListener('submit', (e) => {
   e.preventDefault();
+  Som.contexto(); // libera o áudio com o clique
   conectar($('#in-nome').value.trim(), $('#in-senha').value);
 });
 
@@ -69,7 +59,6 @@ function conectar(nome, senha) {
     eu = d.eu;
     iceServers = d.iceServers;
     guardar.set('nome', nome);
-    document.title = d.nome;
     document.querySelectorAll('.nome-servidor').forEach((el) => (el.textContent = d.nome));
     avatares = d.avatares || {};
     figurinhas = d.figurinhas || [];
@@ -83,30 +72,35 @@ function conectar(nome, senha) {
     $('#eu-nome').textContent = nome;
     const existe = d.canaisTexto.some((c) => c.id === canalTexto);
     abrirTexto(existe ? canalTexto : d.canaisTexto[0].id);
+    atualizarTitulo();
+    if (conectadoAntes && window.reconectarVoz) reconectarVoz();
+    conectadoAntes = true;
   });
 
   socket.on('usuarios', (lista) => {
     usuarios = lista;
-    somDeQuemEntrouOuSaiu();
+    if (window.somDeQuemEntrouOuSaiu) somDeQuemEntrouOuSaiu();
     desenharCanais();
     desenharMembros();
-    desenharVideos();
+    if (window.desenharVideos) desenharVideos();
+    atualizarStatusEu();
   });
 
-  socket.on('mensagem', ({ canal, m }) => {
-    (historico[canal] ||= []).push(m);
-    if (canal === canalTexto) {
-      const box = $('#mensagens');
-      const perto = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-      const arr = historico[canal];
-      box.append(elMensagem(m, arr[arr.length - 2]));
-      if (perto || m.autor === meuNome) box.scrollTop = box.scrollHeight;
-      if (chatRecolhido && canalVoz) { naoLidasRecolhido++; aplicarRecolher(); }
-    } else {
-      naoLidas[canal] = (naoLidas[canal] || 0) + 1;
-      desenharCanais();
-    }
+  socket.on('mensagem', ({ canal, m }) => receberMensagem(canal, m));
+  socket.on('mensagem-editada', ({ canal, id, texto }) => {
+    const m = (historico[canal] || []).find((x) => x.id === id);
+    if (!m) return;
+    m.texto = texto || undefined;
+    m.editado = true;
+    if (canal === canalTexto) redesenharMensagem(m);
   });
+  socket.on('mensagem-apagada', ({ canal, id }) => {
+    const lista = historico[canal] || [];
+    const i = lista.findIndex((x) => x.id === id);
+    if (i >= 0) lista.splice(i, 1);
+    if (canal === canalTexto) abrirTexto(canal, true);
+  });
+  socket.on('digitando', ({ canal, nome: quem }) => marcarDigitando(canal, quem));
 
   socket.on('canais', (d) => {
     info.canaisTexto = d.canaisTexto;
@@ -114,7 +108,7 @@ function conectar(nome, senha) {
     const atual = info.canaisTexto.find((c) => c.id === canalTexto);
     if (atual) $('#chat-nome').textContent = atual.nome;
     desenharCanais();
-    atualizarPainel();
+    if (window.atualizarPainel) atualizarPainel();
   });
 
   socket.on('avatares', (a) => {
@@ -124,38 +118,26 @@ function conectar(nome, senha) {
     abrirTexto(canalTexto, true);
     desenharMembros();
     desenharCanais();
-    desenharVideos();
+    if (window.desenharVideos) desenharVideos();
+    if (window.avataresMudaram) avataresMudaram(); // os jogos atualizam as carinhas
   });
 
   socket.on('figurinhas', (lista) => {
     figurinhas = lista || [];
     desenharFigurinhas();
   });
-  socket.on('aviso', (t) => aviso(String(t)));
-  socket.on('reels', (r) => {
-    if (r.canal !== canalVoz) return;
-    reelsAtual = r;
-    if (meuReels && r.dono !== eu) encerrarReelsLocal();
-    atualizarPainel();
-    desenharVideos();
-  });
-  socket.on('musica', (m) => { if (m.canal === canalVoz) { musica = m; sincronizarMusica(); } });
-  socket.on('connect', acertarRelogio);
+  socket.on('aviso', (t) => aviso(t));
 
-  socket.on('pares', (ids) => ids.forEach((id) => criarPar(id)));
-  socket.on('par-saiu', (id) => fecharPar(id));
-  socket.on('sinal', receberSinal);
+  if (window.registrarVoz) registrarVoz(socket);
+  if (window.registrarMusica) registrarMusica(socket);
 
   socket.on('disconnect', (motivo) => {
-    if (canalVoz) {
-      sairVoz(false);
-      aviso('A conexão caiu. Entre na sala de voz de novo quando voltar.');
-    }
-    if (motivo !== 'io client disconnect') aviso('Reconectando ao servidor…');
+    if (window.quedaDeConexao) quedaDeConexao();
+    if (motivo !== 'io client disconnect') aviso({ texto: 'Reconectando ao servidor…', icone: 'radio' });
   });
 }
 
-// ================= Canais e chat =================
+// ================= Canais =================
 function desenharCanais() {
   if (!info) return;
   const lt = $('#lista-texto');
@@ -163,7 +145,9 @@ function desenharCanais() {
   for (const c of info.canaisTexto) {
     const li = document.createElement('li');
     li.className = 'canal' + (c.id === canalTexto ? ' ativo' : '') + (naoLidas[c.id] ? ' nao-lido' : '');
-    li.append(textoSpan('# ' + c.nome + (naoLidas[c.id] ? ` (${naoLidas[c.id]})` : ''), 'nome'), botaoLapis(c));
+    li.append(icone('hash', 'ic-canal'), textoSpan(c.nome, 'nome'));
+    if (naoLidas[c.id]) li.append(textoSpan(String(naoLidas[c.id]), 'contador'));
+    li.append(botaoLapis(c));
     li.onclick = () => abrirTexto(c.id);
     lt.append(li);
   }
@@ -173,20 +157,16 @@ function desenharCanais() {
     const li = document.createElement('li');
     const titulo = document.createElement('div');
     titulo.className = 'canal' + (c.id === canalVoz ? ' ativo' : '');
-    titulo.append(textoSpan('🔊 ' + c.nome, 'nome'), botaoLapis(c));
+    titulo.append(icone('volume-2', 'ic-canal'), textoSpan(c.nome, 'nome'), botaoLapis(c));
     titulo.title = 'Entrar na sala de voz';
-    titulo.onclick = () => entrarVoz(c.id);
+    titulo.onclick = () => window.entrarVoz && entrarVoz(c.id);
     const ul = document.createElement('ul');
     ul.className = 'na-sala';
     for (const u of usuarios.filter((x) => x.voz === c.id)) {
       const i = document.createElement('li');
-      i.append(elAvatar(u.nome, 20), textoSpan((u.mudo ? '🔇 ' : '') + u.nome + (u.camId ? ' 📷' : '')));
-      if (u.telaId) {
-        const b = document.createElement('span');
-        b.className = 'ao-vivo';
-        b.textContent = 'AO VIVO';
-        i.append(b);
-      }
+      i.dataset.id = u.id;
+      i.append(elAvatar(u.nome, 20), textoSpan(u.nome, 'nome'), iconesEstado(u));
+      i.onclick = (ev) => { ev.stopPropagation(); abrirCartao(u.nome, i); };
       ul.append(i);
     }
     li.append(titulo, ul);
@@ -194,24 +174,55 @@ function desenharCanais() {
   }
 }
 
-function desenharMembros() {
-  $('#qtd-online').textContent = usuarios.length;
-  const ul = $('#lista-membros');
-  ul.replaceChildren();
-  for (const u of [...usuarios].sort((a, b) => a.nome.localeCompare(b.nome))) {
-    const li = document.createElement('li');
-    const bol = elAvatar(u.nome, 32);
-    bol.classList.add('com-bolinha');
-    const nome = textoSpan(u.nome, 'nome');
-    nome.style.color = cor(u.nome);
-    const extra = document.createElement('span');
-    extra.className = 'extra';
-    extra.textContent = u.voz ? (u.telaId ? '🖥️' : '🔊') : '';
-    li.append(bol, nome, extra);
-    ul.append(li);
-  }
+// Ícones pequenos ao lado do nome: microfone desligado, surdo, câmera, ao vivo
+function iconesEstado(u) {
+  const s = document.createElement('span');
+  s.className = 'estado-icones';
+  if (u.surdo) s.append(icone('headphone-off', 'vermelho'));
+  else if (u.mudo) s.append(icone('mic-off', 'vermelho'));
+  if (u.camId) s.append(icone('video'));
+  if (u.telaId) s.append(textoSpan('AO VIVO', 'ao-vivo'));
+  return s;
 }
 
+function desenharMembros() {
+  const emCall = usuarios.filter((u) => u.voz);
+  $('#bloco-call').hidden = !emCall.length;
+  $('#qtd-call').textContent = emCall.length;
+  $('#qtd-online').textContent = usuarios.length;
+  const preencher = (ul, lista, mostrarSala) => {
+    ul.replaceChildren();
+    for (const u of [...lista].sort((a, b) => a.nome.localeCompare(b.nome))) {
+      const li = document.createElement('li');
+      const bol = elAvatar(u.nome, 32);
+      bol.classList.add('com-bolinha');
+      const textos = document.createElement('span');
+      textos.className = 'textos';
+      const nome = textoSpan(u.nome, 'nome');
+      nome.style.color = cor(u.nome);
+      textos.append(nome);
+      if (mostrarSala && info) {
+        const sala = info.canaisVoz.find((c) => c.id === u.voz);
+        if (sala) textos.append(textoSpan(sala.nome, 'sub-nome'));
+      }
+      li.append(bol, textos);
+      if (mostrarSala) li.append(iconesEstado(u));
+      li.onclick = () => abrirCartao(u.nome, li);
+      ul.append(li);
+    }
+  };
+  preencher($('#lista-call'), emCall, true);
+  preencher($('#lista-membros'), usuarios, false);
+}
+
+function atualizarStatusEu() {
+  const el = $('#eu-status');
+  if (!el) return;
+  const sala = canalVoz && info && info.canaisVoz.find((c) => c.id === canalVoz);
+  el.textContent = sala ? 'Em call: ' + sala.nome : 'Online';
+}
+
+// ================= Chat =================
 function abrirTexto(id, manterRolagem = false) {
   if (!info || !id) return;
   canalTexto = id;
@@ -227,24 +238,84 @@ function abrirTexto(id, manterRolagem = false) {
   }
   box.scrollTop = manterRolagem ? rolagem : box.scrollHeight;
   desenharCanais();
+  atualizarDigitando();
+  atualizarTitulo();
+}
+
+function receberMensagem(canal, m) {
+  (historico[canal] ||= []).push(m);
+  limparDigitando(canal, m.autor);
+  const minha = m.autor === meuNome;
+  const mencao = !minha && mencionaMe(m.texto);
+  if (canal === canalTexto) {
+    const box = $('#mensagens');
+    const perto = box.scrollHeight - box.scrollTop - box.clientHeight < 140;
+    const arr = historico[canal];
+    box.append(elMensagem(m, arr[arr.length - 2]));
+    if (perto || minha) box.scrollTop = box.scrollHeight;
+    if (chatRecolhido && canalVoz) { naoLidasRecolhido++; aplicarRecolher(); }
+    if (document.hidden && !minha) naoLidas[canal] = (naoLidas[canal] || 0) + 1;
+  } else if (!minha) {
+    naoLidas[canal] = (naoLidas[canal] || 0) + 1;
+    desenharCanais();
+  }
+  if (!minha) {
+    if (mencao) {
+      Som.tocar('mencao');
+      notificar(m, canal);
+    } else if (guardar.get('som-msg') !== 'nao' && (document.hidden || canal !== canalTexto)) {
+      Som.tocar('mensagem');
+    }
+  }
+  atualizarTitulo();
+}
+
+function mencionaMe(texto) {
+  if (!texto) return false;
+  const eu_ = meuNome.toLowerCase().replace(/\s+/g, '');
+  const achados = texto.toLowerCase().match(/@[\p{L}\p{N}_.-]+/gu) || [];
+  return achados.some((m) => m === '@' + eu_ || m === '@todos' || m === '@everyone');
 }
 
 function elMensagem(m, anterior) {
-  const agrupar = anterior && anterior.autor === m.autor && m.ts - anterior.ts < 5 * 60 * 1000;
+  const agrupar = anterior && anterior.autor === m.autor && m.ts - anterior.ts < 5 * 60 * 1000 && !m.resposta;
   const d = document.createElement('div');
   d.className = 'msg' + (agrupar ? ' agrupada' : '');
+  d.dataset.id = m.id;
+  if (m.autor !== meuNome && mencionaMe(m.texto)) d.classList.add('me-mencionou');
+  if (m.resposta) {
+    const r = document.createElement('div');
+    r.className = 'msg-resposta';
+    r.append(icone('reply'), elAvatar(m.resposta.autor, 16), textoSpan(m.resposta.autor, 'resp-autor'), textoSpan(m.resposta.trecho, 'resp-trecho'));
+    r.onclick = () => {
+      const alvo = $('#mensagens').querySelector(`.msg[data-id="${CSS.escape(m.resposta.id)}"]`);
+      if (alvo) { alvo.scrollIntoView({ behavior: 'smooth', block: 'center' }); alvo.classList.add('piscar'); setTimeout(() => alvo.classList.remove('piscar'), 1500); }
+    };
+    d.append(r);
+  }
   if (!agrupar) {
-    d.append(elAvatar(m.autor, 40));
+    const av = elAvatar(m.autor, 40);
+    av.classList.add('clicavel');
+    av.onclick = () => abrirCartao(m.autor, av);
+    d.append(av);
     const topo = document.createElement('div');
     topo.className = 'msg-topo';
     const autor = document.createElement('b');
     autor.textContent = m.autor;
     autor.style.color = cor(m.autor);
+    autor.className = 'clicavel';
+    autor.onclick = () => abrirCartao(m.autor, autor);
     const hora = document.createElement('time');
     hora.textContent = formatarHora(m.ts);
     topo.append(autor, hora);
     d.append(topo);
   }
+  d.append(corpoMensagem(m));
+  d.append(acoesMensagem(m));
+  return d;
+}
+
+function corpoMensagem(m) {
   const texto = document.createElement('div');
   texto.className = 'msg-texto';
   if (m.fig) {
@@ -255,11 +326,326 @@ function elMensagem(m, anterior) {
     img.loading = 'lazy';
     img.onerror = () => { texto.textContent = '(figurinha apagada)'; texto.classList.add('apagada'); };
     texto.append(img);
-  } else {
-    texto.textContent = m.texto;
+    return texto;
   }
-  d.append(texto);
-  return d;
+  if (m.texto) {
+    const p = document.createElement('div');
+    p.className = 'msg-linhas';
+    p.innerHTML = formatarTexto(m.texto);
+    if (m.editado) p.append(textoSpan(' (editado)', 'editado'));
+    texto.append(p);
+  }
+  if (m.img) {
+    const img = document.createElement('img');
+    img.className = 'msg-img';
+    img.src = m.img;
+    img.alt = 'imagem enviada';
+    img.loading = 'lazy';
+    img.onload = () => {
+      const box = $('#mensagens');
+      if (box.scrollHeight - box.scrollTop - box.clientHeight < 400) box.scrollTop = box.scrollHeight;
+    };
+    img.onclick = () => abrirVisualizador(m.img);
+    texto.append(img);
+  }
+  return texto;
+}
+
+function acoesMensagem(m) {
+  const barra = document.createElement('div');
+  barra.className = 'msg-acoes';
+  const responder = botaoIcone('reply', '', 'bt-icone', 'Responder');
+  responder.onclick = () => comecarResposta(m);
+  barra.append(responder);
+  if (m.autor === meuNome) {
+    if (!m.fig) {
+      const editar = botaoIcone('pencil', '', 'bt-icone', 'Editar');
+      editar.onclick = () => editarMensagem(m);
+      barra.append(editar);
+    }
+    const apagar = botaoIcone('trash-2', '', 'bt-icone perigo-txt', 'Apagar');
+    apagar.onclick = () => { if (confirm('Apagar esta mensagem?')) socket.emit('apagar-mensagem', { canal: canalTexto, id: m.id }); };
+    barra.append(apagar);
+  }
+  return barra;
+}
+
+function redesenharMensagem(m) {
+  const el = $('#mensagens').querySelector(`.msg[data-id="${CSS.escape(m.id)}"]`);
+  if (!el) return;
+  el.querySelector('.msg-texto').replaceWith(corpoMensagem(m));
+}
+
+function editarMensagem(m) {
+  const el = $('#mensagens').querySelector(`.msg[data-id="${CSS.escape(m.id)}"]`);
+  if (!el) return;
+  const corpo = el.querySelector('.msg-texto');
+  const caixa = document.createElement('form');
+  caixa.className = 'msg-editando';
+  const inp = document.createElement('input');
+  inp.value = m.texto || '';
+  inp.maxLength = 2000;
+  const dica = textoSpan('Enter salva · Esc cancela', 'sub');
+  caixa.append(inp, dica);
+  corpo.replaceWith(caixa);
+  inp.focus();
+  const cancelar = () => caixa.replaceWith(corpoMensagem(m));
+  caixa.onsubmit = (ev) => {
+    ev.preventDefault();
+    const novo = inp.value.trim();
+    if (novo !== (m.texto || '')) socket.emit('editar-mensagem', { canal: canalTexto, id: m.id, texto: novo });
+    cancelar();
+  };
+  inp.onkeydown = (ev) => { if (ev.key === 'Escape') cancelar(); };
+  inp.onblur = () => setTimeout(() => caixa.isConnected && cancelar(), 150);
+}
+
+function comecarResposta(m) {
+  respondendo = { id: m.id, autor: m.autor };
+  $('#resp-nome').textContent = m.autor;
+  $('#resp-trecho').textContent = m.texto ? m.texto.slice(0, 60) : m.img ? '[imagem]' : '[figurinha]';
+  $('#respondendo').hidden = false;
+  $('#in-msg').focus();
+}
+function cancelarResposta() {
+  respondendo = null;
+  $('#respondendo').hidden = true;
+}
+$('#bt-cancelar-resp').onclick = cancelarResposta;
+
+// ---------- Texto com formatação (negrito, itálico, links, spoiler, menções) ----------
+function escaparHTML(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function formatarTexto(texto) {
+  const guardados = [];
+  const guardar_ = (html) => { guardados.push(html); return `\u0000${guardados.length - 1}\u0000`; };
+  let h = escaparHTML(texto);
+  h = h.replace(/```([\s\S]+?)```/g, (_, c) => guardar_('<pre><code>' + c.replace(/^\n/, '') + '</code></pre>'));
+  h = h.replace(/`([^`\n]+)`/g, (_, c) => guardar_('<code>' + c + '</code>'));
+  h = h.replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, (url) => guardar_(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`));
+  h = h.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>')
+    .replace(/(^|[^\w])_([^_\n]+)_(?!\w)/g, '$1<i>$2</i>')
+    .replace(/~~([^~\n]+)~~/g, '<s>$1</s>')
+    .replace(/\|\|([^|\n]+)\|\|/g, '<span class="spoiler" title="Clique para ver">$1</span>');
+  const eu_ = meuNome.toLowerCase().replace(/\s+/g, '');
+  h = h.replace(/(^|\s)@([\p{L}\p{N}_.-]{1,32})/gu, (_, pre, nome) => {
+    const minha = [eu_, 'todos', 'everyone'].includes(nome.toLowerCase());
+    return `${pre}<span class="mencao${minha ? ' minha' : ''}">@${nome}</span>`;
+  });
+  h = h.replace(/\n/g, '<br>');
+  return h.replace(/\u0000(\d+)\u0000/g, (_, i) => guardados[Number(i)]);
+}
+$('#mensagens').addEventListener('click', (e) => {
+  const sp = e.target.closest('.spoiler');
+  if (sp) sp.classList.add('revelado');
+});
+
+// ---------- Enviar mensagem ----------
+$('#form-msg').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (!$('#sugestoes-mencao').hidden && sugestaoAtual()) return escolherSugestao();
+  const inp = $('#in-msg');
+  const texto = inp.value.trim();
+  if (!texto || !socket || !socket.connected) return;
+  socket.emit('mensagem', { canal: canalTexto, texto, resposta: respondendo && respondendo.id });
+  inp.value = '';
+  cancelarResposta();
+  esconderSugestoes();
+});
+
+// ---------- "Fulano está digitando..." ----------
+let ultimoDigitandoEnviado = 0;
+const digitandoAgora = new Map(); // "canal|nome" -> timeout
+$('#in-msg').addEventListener('input', () => {
+  atualizarSugestoesMencao();
+  if (!$('#in-msg').value.trim() || !socket) return;
+  if (Date.now() - ultimoDigitandoEnviado > 2500) {
+    ultimoDigitandoEnviado = Date.now();
+    socket.emit('digitando', canalTexto);
+  }
+});
+function marcarDigitando(canal, quem) {
+  const k = canal + '|' + quem;
+  clearTimeout(digitandoAgora.get(k));
+  digitandoAgora.set(k, setTimeout(() => { digitandoAgora.delete(k); atualizarDigitando(); }, 4000));
+  atualizarDigitando();
+}
+function limparDigitando(canal, quem) {
+  const k = canal + '|' + quem;
+  clearTimeout(digitandoAgora.get(k));
+  digitandoAgora.delete(k);
+  atualizarDigitando();
+}
+function atualizarDigitando() {
+  const nomes = [...digitandoAgora.keys()].filter((k) => k.startsWith(canalTexto + '|')).map((k) => k.split('|').slice(1).join('|'));
+  const el = $('#digitando');
+  el.replaceChildren();
+  if (!nomes.length) return;
+  const pontos = document.createElement('span');
+  pontos.className = 'pontinhos';
+  pontos.innerHTML = '<i></i><i></i><i></i>';
+  const txt = nomes.length === 1 ? `${nomes[0]} está digitando...` : nomes.length < 4 ? `${nomes.join(', ')} estão digitando...` : 'Várias pessoas estão digitando...';
+  el.append(pontos, textoSpan(txt));
+}
+
+// ---------- Sugestões de @menção ----------
+const caixaSugestoes = document.createElement('div');
+caixaSugestoes.id = 'sugestoes-mencao';
+caixaSugestoes.className = 'sugestoes-mencao';
+caixaSugestoes.hidden = true;
+$('#form-msg').prepend(caixaSugestoes);
+let sugestoes = [];
+let sugestaoIdx = 0;
+function palavraAtual() {
+  const inp = $('#in-msg');
+  const ate = inp.value.slice(0, inp.selectionStart);
+  const m = /(^|\s)@([\p{L}\p{N}_.-]*)$/u.exec(ate);
+  return m ? { termo: m[2], inicio: ate.length - m[2].length - 1 } : null;
+}
+function atualizarSugestoesMencao() {
+  const p = palavraAtual();
+  if (!p) return esconderSugestoes();
+  const vistos = new Set();
+  sugestoes = usuarios.map((u) => u.nome).concat(['todos'])
+    .filter((n) => { const k = n.toLowerCase(); if (vistos.has(k)) return false; vistos.add(k); return true; })
+    .filter((n) => n.toLowerCase().replace(/\s+/g, '').startsWith(p.termo.toLowerCase()) && n !== meuNome)
+    .slice(0, 6);
+  if (!sugestoes.length) return esconderSugestoes();
+  sugestaoIdx = Math.min(sugestaoIdx, sugestoes.length - 1);
+  caixaSugestoes.replaceChildren();
+  sugestoes.forEach((n, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sugestao' + (i === sugestaoIdx ? ' ativa' : '');
+    b.append(n === 'todos' ? icone('users') : elAvatar(n, 20), textoSpan(n === 'todos' ? '@todos (avisa todo mundo)' : n));
+    b.onmousedown = (ev) => { ev.preventDefault(); sugestaoIdx = i; escolherSugestao(); };
+    caixaSugestoes.append(b);
+  });
+  caixaSugestoes.hidden = false;
+}
+const sugestaoAtual = () => sugestoes[sugestaoIdx];
+function escolherSugestao() {
+  const p = palavraAtual();
+  const nome = sugestaoAtual();
+  if (!p || !nome) return esconderSugestoes();
+  const inp = $('#in-msg');
+  const antes = inp.value.slice(0, p.inicio);
+  const depois = inp.value.slice(inp.selectionStart);
+  const ins = '@' + nome.replace(/\s+/g, '') + ' ';
+  inp.value = antes + ins + depois;
+  inp.selectionStart = inp.selectionEnd = (antes + ins).length;
+  esconderSugestoes();
+}
+function esconderSugestoes() { caixaSugestoes.hidden = true; sugestoes = []; sugestaoIdx = 0; }
+$('#in-msg').addEventListener('keydown', (e) => {
+  if (caixaSugestoes.hidden) {
+    if (e.key === 'Escape' && respondendo) cancelarResposta();
+    if (e.key === 'ArrowUp' && !$('#in-msg').value) {
+      const minhas = (historico[canalTexto] || []).filter((m) => m.autor === meuNome && m.texto && !m.fig);
+      if (minhas.length) { e.preventDefault(); editarMensagem(minhas[minhas.length - 1]); }
+    }
+    return;
+  }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    sugestaoIdx = (sugestaoIdx + (e.key === 'ArrowDown' ? 1 : -1) + sugestoes.length) % sugestoes.length;
+    atualizarSugestoesMencao();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    escolherSugestao();
+  } else if (e.key === 'Escape') {
+    esconderSugestoes();
+  }
+});
+
+// ---------- Imagens no chat (botão, colar e arrastar) ----------
+async function prepararImagem(arq, maxLado = 1600) {
+  if (arq.type === 'image/gif' && arq.size <= 2.6 * 1024 * 1024) {
+    return new Promise((ok, erro) => {
+      const r = new FileReader();
+      r.onload = () => ok(r.result);
+      r.onerror = erro;
+      r.readAsDataURL(arq);
+    });
+  }
+  const img = await createImageBitmap(arq);
+  const escala = Math.min(1, maxLado / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * escala);
+  c.height = Math.round(img.height * escala);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  let dados = c.toDataURL('image/webp', 0.85);
+  if (!dados.startsWith('data:image/webp')) dados = c.toDataURL('image/jpeg', 0.85);
+  return dados;
+}
+async function enviarImagem(arq) {
+  if (!arq || !arq.type.startsWith('image/')) return aviso({ texto: 'Só dá para enviar imagens.', icone: 'image' });
+  try {
+    const dados = await prepararImagem(arq);
+    const inp = $('#in-msg');
+    socket.emit('mensagem', { canal: canalTexto, imagem: dados, texto: inp.value.trim(), resposta: respondendo && respondendo.id });
+    inp.value = '';
+    cancelarResposta();
+  } catch (err) {
+    aviso({ texto: 'Não consegui abrir essa imagem.', icone: 'triangle-alert' });
+  }
+}
+$('#bt-anexo').onclick = () => $('#in-anexo').click();
+$('#in-anexo').onchange = (e) => {
+  const arq = e.target.files[0];
+  e.target.value = '';
+  if (arq) enviarImagem(arq);
+};
+$('#in-msg').addEventListener('paste', (e) => {
+  const item = [...(e.clipboardData ? e.clipboardData.items : [])].find((i) => i.type.startsWith('image/'));
+  if (!item) return;
+  e.preventDefault();
+  enviarImagem(item.getAsFile());
+});
+let contaArrasto = 0;
+$('#chat').addEventListener('dragenter', (e) => {
+  if (![...e.dataTransfer.types].includes('Files')) return;
+  contaArrasto++;
+  $('#soltar-imagem').hidden = false;
+});
+$('#chat').addEventListener('dragleave', () => { if (--contaArrasto <= 0) { contaArrasto = 0; $('#soltar-imagem').hidden = true; } });
+$('#chat').addEventListener('dragover', (e) => e.preventDefault());
+$('#chat').addEventListener('drop', (e) => {
+  e.preventDefault();
+  contaArrasto = 0;
+  $('#soltar-imagem').hidden = true;
+  const arq = [...e.dataTransfer.files].find((f) => f.type.startsWith('image/'));
+  if (arq) enviarImagem(arq);
+});
+
+function abrirVisualizador(url) {
+  $('#visualizador-img').src = url;
+  $('#visualizador').hidden = false;
+}
+$('#visualizador').onclick = () => { $('#visualizador').hidden = true; };
+
+// ---------- Não lidas, título da aba e notificações ----------
+function atualizarTitulo() {
+  const total = Object.values(naoLidas).reduce((a, b) => a + b, 0);
+  const nome = info ? info.nome : 'Distopia Bolastica';
+  document.title = total ? `(${total}) ${nome}` : nome;
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && canalTexto) {
+    naoLidas[canalTexto] = 0;
+    desenharCanais();
+    atualizarTitulo();
+  }
+});
+function notificar(m, canal) {
+  if (guardar.get('notificar') !== 'sim' || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const c = info && info.canaisTexto.find((x) => x.id === canal);
+  try {
+    const n = new Notification(`${m.autor} mencionou você${c ? ' em #' + c.nome : ''}`, { body: m.texto || '', icon: urlAvatar(m.autor) || '/logo.png' });
+    n.onclick = () => { window.focus(); abrirTexto(canal); n.close(); };
+  } catch { /* sem notificação */ }
 }
 
 // ---------- Diminuir o chat durante a call ----------
@@ -271,7 +657,12 @@ function aplicarRecolher() {
   const bt = $('#bt-recolher');
   bt.hidden = !canalVoz;
   if (!ativo) naoLidasRecolhido = 0;
-  bt.textContent = ativo ? (naoLidasRecolhido ? `💬 ${naoLidasRecolhido} ▲` : 'Mostrar chat ▲') : 'Diminuir chat ▼';
+  bt.replaceChildren();
+  if (ativo) {
+    bt.append(icone(naoLidasRecolhido ? 'message-circle' : 'chevron-up'), document.createTextNode(naoLidasRecolhido ? ` ${naoLidasRecolhido} nova${naoLidasRecolhido > 1 ? 's' : ''}` : ' Mostrar chat'));
+  } else {
+    bt.append(icone('chevron-down'), document.createTextNode(' Diminuir chat'));
+  }
   bt.classList.toggle('tem-novas', ativo && naoLidasRecolhido > 0);
 }
 $('#bt-recolher').onclick = (e) => {
@@ -289,7 +680,7 @@ function desenharFigurinhas() {
   const add = document.createElement('button');
   add.type = 'button';
   add.className = 'fig-item fig-add';
-  add.innerHTML = '<span>＋</span><small>Adicionar</small>';
+  add.append(icone('plus'), textoSpan('Adicionar', 'mini-texto'));
   add.onclick = () => $('#in-fig').click();
   g.append(add);
   for (const f of [...figurinhas].reverse()) {
@@ -303,11 +694,7 @@ function desenharFigurinhas() {
     item.append(img);
     item.onclick = () => enviarFigurinha(f.id);
     if (f.autor && f.autor === meuNome) {
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'fig-apagar';
-      x.title = 'Apagar esta figurinha';
-      x.textContent = '✕';
+      const x = botaoIcone('x', '', 'fig-apagar', 'Apagar esta figurinha');
       x.onclick = (e) => {
         e.stopPropagation();
         if (confirm('Apagar esta figurinha para todo mundo?')) socket.emit('apagar-figurinha', f.id);
@@ -317,76 +704,63 @@ function desenharFigurinhas() {
     g.append(item);
   }
 }
-
 function enviarFigurinha(id) {
   if (!socket || !socket.connected) return;
-  socket.emit('mensagem', { canal: canalTexto, figurinha: id });
+  socket.emit('mensagem', { canal: canalTexto, figurinha: id, resposta: respondendo && respondendo.id });
+  cancelarResposta();
   $('#painel-figs').hidden = true;
   $('#in-msg').focus();
 }
-
 $('#bt-figurinhas').onclick = (e) => {
   e.stopPropagation();
   $('#painel-figs').hidden = !$('#painel-figs').hidden;
 };
-document.addEventListener('click', (e) => {
-  if (!$('#painel-figs').hidden && !e.target.closest('#painel-figs') && e.target.id !== 'in-fig') $('#painel-figs').hidden = true;
-});
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#painel-figs').hidden = true; });
-
 $('#in-fig').onchange = async (e) => {
   const arq = e.target.files[0];
   e.target.value = '';
   if (!arq) return;
   try {
-    let dados;
-    if (arq.type === 'image/gif' && arq.size <= 2 * 1024 * 1024) {
-      // GIF pequeno vai do jeito que está, para continuar animado
-      dados = await new Promise((ok, erro) => {
-        const r = new FileReader();
-        r.onload = () => ok(r.result);
-        r.onerror = erro;
-        r.readAsDataURL(arq);
-      });
-    } else {
-      const img = await createImageBitmap(arq);
-      const escala = Math.min(1, 320 / Math.max(img.width, img.height));
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * escala);
-      c.height = Math.round(img.height * escala);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      dados = c.toDataURL('image/webp', 0.85);
-      if (!dados.startsWith('data:image/webp')) dados = c.toDataURL('image/png');
-    }
-    socket.emit('nova-figurinha', dados);
-    aviso('Figurinha adicionada!');
+    socket.emit('nova-figurinha', await prepararImagem(arq, 320));
+    aviso({ texto: 'Figurinha adicionada!', icone: 'sticker' });
   } catch (err) {
-    aviso('Não consegui abrir essa imagem.');
+    aviso({ texto: 'Não consegui abrir essa imagem.', icone: 'triangle-alert' });
   }
 };
 
-$('#form-msg').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const inp = $('#in-msg');
-  const texto = inp.value.trim();
-  if (!texto || !socket || !socket.connected) return;
-  socket.emit('mensagem', { canal: canalTexto, texto });
-  inp.value = '';
+// Fecha painéis flutuantes ao clicar fora ou apertar Esc
+document.addEventListener('click', (e) => {
+  if (!$('#painel-figs').hidden && !e.target.closest('#painel-figs') && !e.target.closest('#bt-figurinhas')) $('#painel-figs').hidden = true;
+  if (!$('#painel-soundboard').hidden && !e.target.closest('#painel-soundboard') && !e.target.closest('#bt-soundboard')) $('#painel-soundboard').hidden = true;
+  if (!$('#cartao-usuario').hidden && Date.now() - cartaoAbertoEm > 150 && !e.target.closest('#cartao-usuario')) $('#cartao-usuario').hidden = true;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  $('#painel-figs').hidden = true;
+  $('#painel-soundboard').hidden = true;
+  $('#cartao-usuario').hidden = true;
+  $('#visualizador').hidden = true;
 });
 
+// ================= Utilidades =================
 function formatarHora(ts) {
   const d = new Date(ts);
   const hoje = new Date().toDateString() === d.toDateString();
   const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   return hoje ? 'hoje às ' + hora : d.toLocaleDateString('pt-BR') + ' ' + hora;
 }
-
+function formatarDuracao(seg) {
+  seg = Math.max(0, Math.round(seg || 0));
+  const h = Math.floor(seg / 3600);
+  const m = Math.floor((seg % 3600) / 60);
+  if (h) return `${h}h ${String(m).padStart(2, '0')}min`;
+  if (m) return `${m}min`;
+  return `${seg}s`;
+}
 function cor(texto) {
   let h = 0;
   for (const ch of String(texto)) h = (h * 31 + ch.codePointAt(0)) % 360;
-  return `hsl(${h}, 65%, 65%)`;
+  return `hsl(${h}, 70%, 72%)`;
 }
-
 function textoSpan(texto, classe) {
   const s = document.createElement('span');
   s.textContent = texto;
@@ -405,21 +779,113 @@ function urlAvatar(nome) {
 function preencherAvatar(el, nome) {
   const url = urlAvatar(nome);
   el.style.backgroundImage = url ? `url("${url}")` : '';
-  el.style.backgroundColor = url ? '' : cor(nome).replace('65%)', '35%)');
+  el.style.backgroundColor = url ? '' : cor(nome).replace('72%)', '38%)');
   el.textContent = url ? '' : (String(nome).trim().charAt(0) || '?');
 }
 function elAvatar(nome, tamanho) {
   const el = document.createElement('span');
   el.className = 'av av-' + tamanho;
+  el.style.width = el.style.height = tamanho + 'px';
+  el.style.fontSize = Math.round(tamanho * 0.43) + 'px';
   preencherAvatar(el, nome);
   return el;
 }
 
-$('#bt-perfil').onclick = () => {
+// ---------- Avisos no canto ----------
+function aviso(t) {
+  const dados = typeof t === 'object' && t ? t : { texto: String(t) };
+  const el = document.createElement('div');
+  el.className = 'aviso';
+  el.append(icone(dados.icone || 'info'), textoSpan(dados.texto));
+  $('#avisos').append(el);
+  while ($('#avisos').children.length > 5) $('#avisos').firstChild.remove();
+  const dur = dados.dur || (dados.texto.length > 80 ? 10000 : 5000);
+  setTimeout(() => { el.classList.add('saindo'); setTimeout(() => el.remove(), 300); }, dur);
+}
+
+// ================= Perfil, horas e ranking =================
+let estatCache = { quando: 0, lista: [] };
+function pedirEstatisticas(forcar) {
+  return new Promise((ok) => {
+    if (!forcar && Date.now() - estatCache.quando < 20000) return ok(estatCache.lista);
+    socket.timeout(5000).emit('estatisticas', (err, r) => {
+      if (!err && r) estatCache = { quando: Date.now(), lista: r.lista || [] };
+      ok(estatCache.lista);
+    });
+  });
+}
+const NOMES_JOGOS = { palavras: 'Bola Detetive', bola: 'Fut dos Bola', kart: 'Bola Kart', truco: 'Truco Gaúcho' };
+const somaVitorias = (r) => Object.values(r.vitorias || {}).reduce((a, b) => a + b, 0);
+function registroDe(lista, nome) {
+  return lista.find((r) => r.nome.toLowerCase() === nome.toLowerCase());
+}
+
+$('#bt-perfil').onclick = async () => {
   preencherAvatar($('#perfil-preview'), meuNome);
   $('#perfil-nome').textContent = meuNome;
+  mostrarAba('perfil');
   $('#dlg-perfil').showModal();
+  const lista = await pedirEstatisticas(true);
+  desenharEstatisticas(registroDe(lista, meuNome));
+  desenharRanking(lista);
 };
+function desenharEstatisticas(r) {
+  const g = $('#perfil-estat');
+  g.replaceChildren();
+  r = r || { call: 0, jogando: 0, online: 0, mensagens: 0, vitorias: {} };
+  $('#perfil-desde').textContent = r.desde ? 'No Distopia desde ' + new Date(r.desde).toLocaleDateString('pt-BR') : '';
+  const itens = [
+    ['headphones', 'Tempo em call', formatarDuracao(r.call)],
+    ['gamepad-2', 'Tempo jogando', formatarDuracao(r.jogando)],
+    ['clock', 'Tempo online', formatarDuracao(r.online)],
+    ['message-square', 'Mensagens', String(r.mensagens || 0)],
+    ['trophy', 'Vitórias', String(somaVitorias(r))],
+  ];
+  for (const [ic, rotulo, valor] of itens) {
+    const c = document.createElement('div');
+    c.className = 'estat';
+    c.append(icone(ic), textoSpan(valor, 'estat-valor'), textoSpan(rotulo, 'estat-rotulo'));
+    g.append(c);
+  }
+  const vit = Object.entries(r.vitorias || {}).filter(([, n]) => n);
+  if (vit.length) {
+    const lista = document.createElement('div');
+    lista.className = 'estat-vitorias';
+    vit.forEach(([jogo, n]) => lista.append(textoSpan(`${NOMES_JOGOS[jogo] || jogo}: ${n}`, 'chip')));
+    g.append(lista);
+  }
+}
+let ordemRanking = 'call';
+function desenharRanking(lista) {
+  const ol = $('#lista-ranking');
+  ol.replaceChildren();
+  const valor = (r) => (ordemRanking === 'vitorias' ? somaVitorias(r) : r[ordemRanking] || 0);
+  const ordenada = [...lista].filter((r) => valor(r) > 0).sort((a, b) => valor(b) - valor(a));
+  if (!ordenada.length) ol.append(textoSpan('Ninguém ainda. Bora entrar na call!', 'sub'));
+  ordenada.forEach((r, i) => {
+    const li = document.createElement('li');
+    if (r.nome.toLowerCase() === meuNome.toLowerCase()) li.classList.add('sou-eu');
+    const pos = document.createElement('span');
+    pos.className = 'pos pos-' + (i + 1);
+    if (i < 3) pos.append(icone(i === 0 ? 'crown' : 'medal'));
+    else pos.textContent = i + 1 + 'º';
+    const v = ordemRanking === 'call' || ordemRanking === 'jogando' ? formatarDuracao(valor(r)) : String(valor(r));
+    li.append(pos, elAvatar(r.nome, 32), textoSpan(r.nome, 'nome'), textoSpan(v, 'valor'));
+    ol.append(li);
+  });
+}
+document.querySelectorAll('.ranking-opcoes .chip').forEach((b) => {
+  b.onclick = async () => {
+    ordemRanking = b.dataset.ordem;
+    document.querySelectorAll('.ranking-opcoes .chip').forEach((x) => x.classList.toggle('ativa', x === b));
+    desenharRanking(await pedirEstatisticas());
+  };
+});
+function mostrarAba(nome) {
+  document.querySelectorAll('#dlg-perfil .aba').forEach((a) => a.classList.toggle('ativa', a.dataset.aba === nome));
+  document.querySelectorAll('#dlg-perfil .aba-conteudo').forEach((c) => (c.hidden = c.dataset.aba !== nome));
+}
+document.querySelectorAll('#dlg-perfil .aba').forEach((a) => (a.onclick = () => mostrarAba(a.dataset.aba)));
 $('#bt-escolher-foto').onclick = () => $('#in-foto').click();
 $('#bt-remover-foto').onclick = () => socket && socket.emit('avatar', null);
 $('#in-foto').onchange = async (e) => {
@@ -430,14 +896,52 @@ $('#in-foto').onchange = async (e) => {
     const img = await createImageBitmap(arq);
     const lado = Math.min(img.width, img.height);
     const canvas = document.createElement('canvas');
-    canvas.width = canvas.height = 192;
-    canvas.getContext('2d').drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 192, 192);
-    socket.emit('avatar', canvas.toDataURL('image/jpeg', 0.85));
-    aviso('Foto de perfil atualizada!');
+    canvas.width = canvas.height = 256;
+    canvas.getContext('2d').drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, 256, 256);
+    socket.emit('avatar', canvas.toDataURL('image/jpeg', 0.88));
+    aviso({ texto: 'Foto de perfil atualizada! Ela aparece no chat, na call e nos jogos.', icone: 'camera' });
   } catch (err) {
-    aviso('Não consegui abrir essa imagem. Tente uma foto .jpg ou .png.');
+    aviso({ texto: 'Não consegui abrir essa imagem. Tente uma foto .jpg ou .png.', icone: 'triangle-alert' });
   }
 };
+
+// ---------- Cartão de uma pessoa (clique no nome ou na foto) ----------
+let cartaoAbertoEm = 0;
+async function abrirCartao(nome, ancora) {
+  cartaoAbertoEm = Date.now();
+  const c = $('#cartao-usuario');
+  c.replaceChildren();
+  const u = usuarios.find((x) => x.nome === nome);
+  const topo = document.createElement('div');
+  topo.className = 'cartao-u-topo';
+  topo.append(elAvatar(nome, 80));
+  const nomeEl = textoSpan(nome, 'titulo cartao-u-nome');
+  nomeEl.style.color = cor(nome);
+  const status = u ? (u.voz && info ? 'Em call: ' + (info.canaisVoz.find((x) => x.id === u.voz) || {}).nome : 'Online') : 'Offline';
+  topo.append(nomeEl, textoSpan(status, 'sub'));
+  c.append(topo);
+  const est = document.createElement('div');
+  est.className = 'cartao-u-estat';
+  est.append(textoSpan('Carregando...', 'sub'));
+  c.append(est);
+  if (u && u.id !== eu && u.voz && u.voz === canalVoz && window.controleVolumeUsuario) c.append(controleVolumeUsuario(nome));
+  c.hidden = false;
+  // posição perto do clique
+  const r = ancora.getBoundingClientRect();
+  const larg = 280;
+  let x = r.right + 10;
+  if (x + larg > innerWidth - 10) x = Math.max(10, r.left - larg - 10);
+  c.style.left = x + 'px';
+  c.style.top = Math.max(10, Math.min(innerHeight - 340, r.top - 20)) + 'px';
+  const reg = registroDe(await pedirEstatisticas(), nome);
+  est.replaceChildren();
+  const linha = (ic, rot, val) => { const d = document.createElement('div'); d.append(icone(ic), textoSpan(rot), textoSpan(val, 'valor')); return d; };
+  est.append(
+    linha('headphones', 'Em call', formatarDuracao(reg && reg.call)),
+    linha('gamepad-2', 'Jogando', formatarDuracao(reg && reg.jogando)),
+    linha('trophy', 'Vitórias', String(reg ? somaVitorias(reg) : 0)),
+  );
+}
 
 // ---------- Renomear canais ----------
 function renomearCanal(c) {
@@ -445,11 +949,7 @@ function renomearCanal(c) {
   if (novo && novo.trim() && novo.trim() !== c.nome) socket.emit('renomear-canal', { id: c.id, nome: novo.trim() });
 }
 function botaoLapis(c) {
-  const b = document.createElement('button');
-  b.className = 'lapis';
-  b.type = 'button';
-  b.title = 'Renomear';
-  b.textContent = '✏️';
+  const b = botaoIcone('pencil', '', 'lapis', 'Renomear');
   b.onclick = (e) => { e.stopPropagation(); renomearCanal(c); };
   return b;
 }
@@ -458,917 +958,51 @@ $('#bt-renomear-chat').onclick = () => {
   if (c) renomearCanal(c);
 };
 
-// ---------- Sons de pum ----------
-const somLigado = () => guardar.get('sons') !== 'nao';
-$('#chk-sons').checked = somLigado();
-$('#chk-sons').onchange = (e) => guardar.set('sons', e.target.checked ? 'sim' : 'nao');
-
-// Se existir public/sons/entrada.mp3 ou saida.mp3, usa o arquivo; senão, faz o pum sintetizado.
-const sonsPersonalizados = {};
-for (const tipo of ['entrada', 'saida']) {
-  fetch(`sons/${tipo}.mp3`, { method: 'HEAD' }).then((r) => (sonsPersonalizados[tipo] = r.ok)).catch(() => {});
-}
-
-function tocarPum(tipo) {
-  if (!somLigado()) return;
-  if (sonsPersonalizados[tipo]) {
-    const a = new Audio(`sons/${tipo}.mp3`);
-    a.volume = 0.8;
-    a.play().catch(() => pumSintetizado(tipo));
-  } else {
-    pumSintetizado(tipo);
-  }
-}
-
-function pumSintetizado(tipo, ctx = ctxAudio(), destino = null) {
-  if (ctx.state === 'suspended' && !(ctx instanceof OfflineAudioContext)) ctx.resume();
-  const entrada = tipo === 'entrada';
-  const t0 = ctx.currentTime + 0.02;
-  const dur = entrada ? 0.5 : 1.25;
-  const sorte = () => 0.85 + Math.random() * 0.3;
-
-  const saida = ctx.createGain();
-  saida.gain.setValueAtTime(0.0001, t0);
-  saida.gain.exponentialRampToValueAtTime(0.5, t0 + 0.025);
-  saida.gain.setValueAtTime(0.5, t0 + dur * (entrada ? 0.55 : 0.75));
-  saida.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-
-  const filtro = ctx.createBiquadFilter();
-  filtro.type = 'lowpass';
-  filtro.Q.value = 7;
-  filtro.frequency.setValueAtTime(entrada ? 500 : 1100, t0);
-  filtro.frequency.linearRampToValueAtTime(entrada ? 1300 : 350, t0 + dur);
-
-  // "Corpo" do pum: onda áspera com o tom subindo (entrada) ou murchando (saída)
-  const osc = ctx.createOscillator();
-  osc.type = 'sawtooth';
-  osc.frequency.setValueAtTime((entrada ? 65 : 120) * sorte(), t0);
-  osc.frequency.exponentialRampToValueAtTime((entrada ? 150 : 38) * sorte(), t0 + dur);
-
-  // Tremidinha (a parte "prrrrr")
-  const lfo = ctx.createOscillator();
-  lfo.type = 'square';
-  lfo.frequency.setValueAtTime((entrada ? 26 : 22) * sorte(), t0);
-  lfo.frequency.linearRampToValueAtTime(entrada ? 38 : 11, t0 + dur);
-  const lfoGanho = ctx.createGain();
-  lfoGanho.gain.value = entrada ? 22 : 30;
-  lfo.connect(lfoGanho).connect(osc.frequency);
-
-  const bolha = ctx.createGain();
-  bolha.gain.value = 0.55;
-  const lfo2 = ctx.createOscillator();
-  lfo2.frequency.value = (entrada ? 31 : 17) * sorte();
-  const lfo2Ganho = ctx.createGain();
-  lfo2Ganho.gain.value = 0.45;
-  lfo2.connect(lfo2Ganho).connect(bolha.gain);
-
-  // Ruído molhado
-  const tamanho = Math.ceil(ctx.sampleRate * (dur + 0.1));
-  const buf = ctx.createBuffer(1, tamanho, ctx.sampleRate);
-  const dados = buf.getChannelData(0);
-  for (let i = 0; i < tamanho; i++) dados[i] = Math.random() * 2 - 1;
-  const ruido = ctx.createBufferSource();
-  ruido.buffer = buf;
-  const banda = ctx.createBiquadFilter();
-  banda.type = 'bandpass';
-  banda.frequency.value = 260;
-  banda.Q.value = 1.2;
-  const ruidoGanho = ctx.createGain();
-  ruidoGanho.gain.value = entrada ? 0.35 : 0.5;
-  ruido.connect(banda).connect(ruidoGanho).connect(bolha);
-
-  osc.connect(bolha).connect(filtro).connect(saida).connect(destino || ctx.destination);
-  for (const n of [osc, lfo, lfo2, ruido]) { n.start(t0); n.stop(t0 + dur + 0.05); }
-
-  if (!entrada) {
-    // o "pft" final da saída
-    const o2 = ctx.createOscillator();
-    const g2 = ctx.createGain();
-    o2.type = 'square';
-    o2.frequency.setValueAtTime(90, t0 + dur + 0.12);
-    o2.frequency.exponentialRampToValueAtTime(55, t0 + dur + 0.22);
-    g2.gain.setValueAtTime(0.0001, t0 + dur + 0.12);
-    g2.gain.exponentialRampToValueAtTime(0.5, t0 + dur + 0.13);
-    g2.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.24);
-    o2.connect(g2).connect(filtro);
-    o2.start(t0 + dur + 0.12);
-    o2.stop(t0 + dur + 0.26);
-    saida.gain.setValueAtTime(0.0001, t0 + dur + 0.01);
-    saida.gain.exponentialRampToValueAtTime(0.5, t0 + dur + 0.12);
-    saida.gain.setValueAtTime(0.5, t0 + dur + 0.2);
-    saida.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.3);
-  }
-}
-
-function somDeQuemEntrouOuSaiu() {
-  const ids = new Set(canalVoz ? usuarios.filter((u) => u.voz === canalVoz).map((u) => u.id) : []);
-  if (canalVoz && membrosVozAntes.sala === canalVoz) {
-    let entrou = false, saiu = false;
-    for (const id of ids) if (id !== eu && !membrosVozAntes.ids.has(id)) entrou = true;
-    for (const id of membrosVozAntes.ids) if (id !== eu && !ids.has(id)) saiu = true;
-    if (entrou) tocarPum('entrada');
-    if (saiu) tocarPum('saida');
-  }
-  membrosVozAntes = { sala: canalVoz, ids };
-}
-
-// ---------- Bolhas no fundo ----------
-for (let i = 0; i < 16; i++) {
-  const b = document.createElement('span');
-  const tam = 8 + Math.random() * 38;
-  b.style.width = b.style.height = tam + 'px';
-  b.style.left = Math.random() * 100 + '%';
-  b.style.animationDuration = 9 + Math.random() * 14 + 's';
-  b.style.animationDelay = -Math.random() * 20 + 's';
-  $('#bolhas').append(b);
-}
-
-// ---------- Bot de música ----------
-let musica = null;          // estado vindo do servidor
-let diferencaRelogio = 0;   // hora do servidor - hora deste computador
-let yt = null;              // player do YouTube
-let ytPronto = false;
-let ytCarregadoId = null;   // item da fila carregado no player
-let musicaAberta = guardar.get('musica-aberta') !== 'nao';
-
-function acertarRelogio() {
-  const t0 = Date.now();
-  socket.timeout(5000).emit('hora', (err, horaServidor) => {
-    if (err) return;
-    const t1 = Date.now();
-    diferencaRelogio = horaServidor - (t0 + t1) / 2;
-  });
-}
-const agoraServidor = () => Date.now() + diferencaRelogio;
-
-function volumeMusica() {
-  const v = Number(guardar.get('musica-volume'));
-  return Number.isFinite(v) && guardar.get('musica-volume') !== null ? v : 50;
-}
-const musicaMuda = () => guardar.get('musica-mudo') === 'sim';
-
-window.onYouTubeIframeAPIReady = () => {
-  yt = new YT.Player('yt-player', {
-    width: '100%',
-    height: '100%',
-    playerVars: { playsinline: 1, controls: 0, disablekb: 1, rel: 0, modestbranding: 1, origin: location.origin },
-    events: {
-      onReady: () => { ytPronto = true; aplicarVolumeMusica(); sincronizarMusica(); },
-      onStateChange: (ev) => {
-        // avisa qual música ESTE player terminou (não a atual do servidor, que pode já ter mudado)
-        if (ev.data === YT.PlayerState.ENDED && ytCarregadoId) {
-          socket.emit('musica-terminou', { id: ytCarregadoId });
-        }
-        if (ev.data === YT.PlayerState.PLAYING) $('#bt-musica-ativar').hidden = true;
-      },
-      onError: () => {
-        if (ytCarregadoId) socket.emit('musica-terminou', { id: ytCarregadoId, erro: true });
-      },
-    },
-  });
-};
-
-function aplicarVolumeMusica() {
-  $('#musica-volume').value = volumeMusica();
-  $('#bt-musica-mudo').textContent = musicaMuda() || volumeMusica() === 0 ? '🔇' : '🔊';
-  if (!ytPronto) return;
-  yt.setVolume(volumeMusica());
-  if (musicaMuda()) yt.mute(); else yt.unMute();
-}
-
-function posicaoMusica() {
-  if (!musica || !musica.atual) return 0;
-  return musica.tocando ? Math.max(0, (agoraServidor() - musica.inicio) / 1000) : musica.pausadoEm;
-}
-
-function sincronizarMusica() {
-  const ativo = !!canalVoz;
-  $('#painel-musica').hidden = !ativo;
-  $('#musica-corpo').hidden = !musicaAberta;
-  $('#musica-seta').textContent = musicaAberta ? '▾' : '▸';
-  const atual = ativo && musica && musica.atual;
-  $('#musica-vazio').hidden = !!atual;
-  const tit = $('#musica-titulo');
-  tit.replaceChildren();
-  if (atual) tit.append(textoSpan(atual.titulo, 'nome'), textoSpan('colocada por ' + atual.quem, 'quem'));
-  $('#bt-musica-play').textContent = atual && !musica.tocando ? '▶' : '⏸';
-  $('#bt-musica-play').disabled = $('#bt-musica-pular').disabled = !atual;
-
-  const fila = $('#musica-fila');
-  fila.replaceChildren();
-  for (const m of (ativo && musica ? musica.fila : [])) {
-    const li = document.createElement('li');
-    li.append(textoSpan(m.titulo, 'nome'));
-    const x = document.createElement('button');
-    x.type = 'button';
-    x.textContent = '✕';
-    x.title = 'Tirar da fila';
-    x.onclick = () => socket.emit('musica-remover', m.id);
-    li.append(x);
-    fila.append(li);
-  }
-
-  if (!ytPronto) return;
-  if (!atual) {
-    if (ytCarregadoId) { yt.stopVideo(); ytCarregadoId = null; }
-    $('#bt-musica-ativar').hidden = true;
-    return;
-  }
-  const pos = posicaoMusica();
-  if (ytCarregadoId !== atual.id) {
-    ytCarregadoId = atual.id;
-    if (musica.tocando) yt.loadVideoById({ videoId: atual.videoId, startSeconds: pos });
-    else yt.cueVideoById({ videoId: atual.videoId, startSeconds: pos });
-    aplicarVolumeMusica();
-    if (musica.tocando) {
-      // o navegador pode bloquear o som automático; mostra um botão se não começar
-      setTimeout(() => {
-        if (musica && musica.tocando && yt.getPlayerState() !== YT.PlayerState.PLAYING) $('#bt-musica-ativar').hidden = false;
-      }, 3000);
-    }
-    return;
-  }
-  const estado = yt.getPlayerState();
-  if (musica.tocando) {
-    if (Math.abs(yt.getCurrentTime() - pos) > 2.5) yt.seekTo(pos, true);
-    if (estado !== YT.PlayerState.PLAYING && estado !== YT.PlayerState.BUFFERING) yt.playVideo();
-  } else {
-    if (estado === YT.PlayerState.PLAYING || estado === YT.PlayerState.BUFFERING) yt.pauseVideo();
-    if (Math.abs(yt.getCurrentTime() - pos) > 1) yt.seekTo(pos, true);
-  }
-}
-// corrige pequenas diferenças de tempo de vez em quando
-setInterval(() => { if (canalVoz && musica && musica.atual && musica.tocando) sincronizarMusica(); }, 4000);
-
-$('#bt-musica-abrir').onclick = () => {
-  musicaAberta = !musicaAberta;
-  guardar.set('musica-aberta', musicaAberta ? 'sim' : 'nao');
-  sincronizarMusica();
-};
-$('#form-musica').addEventListener('submit', (e) => {
-  e.preventDefault();
-  const link = $('#in-musica').value.trim();
-  if (!link || !canalVoz) return;
-  socket.emit('musica-adicionar', link);
-  $('#in-musica').value = '';
-});
-$('#bt-musica-play').onclick = () => {
-  if (!musica || !musica.atual) return;
-  socket.emit(musica.tocando ? 'musica-pausar' : 'musica-continuar');
-};
-$('#bt-musica-pular').onclick = () => socket.emit('musica-pular');
-$('#bt-musica-mudo').onclick = () => {
-  guardar.set('musica-mudo', musicaMuda() ? 'nao' : 'sim');
-  if (!musicaMuda() && volumeMusica() === 0) guardar.set('musica-volume', '30');
-  aplicarVolumeMusica();
-};
-$('#musica-volume').oninput = (e) => {
-  guardar.set('musica-volume', e.target.value);
-  if (musicaMuda() && Number(e.target.value) > 0) guardar.set('musica-mudo', 'nao');
-  aplicarVolumeMusica();
-};
-$('#bt-musica-ativar').onclick = () => {
-  if (!ytPronto) return;
-  yt.unMute();
-  aplicarVolumeMusica();
-  yt.seekTo(posicaoMusica(), true);
-  yt.playVideo();
-  $('#bt-musica-ativar').hidden = true;
-};
-aplicarVolumeMusica();
-
-function aviso(texto) {
-  const el = document.createElement('div');
-  el.className = 'aviso';
-  el.textContent = texto;
-  $('#avisos').append(el);
-  setTimeout(() => el.remove(), texto.startsWith('🔇') ? 12000 : 5000);
-}
-
-// ================= Voz, câmera e tela =================
-function restricoesMic() {
-  const id = guardar.get('mic');
-  return {
-    deviceId: id ? { ideal: id } : undefined,
-    echoCancellation: true,
-    noiseSuppression: true,
-    autoGainControl: true,
-  };
-}
-function restricoesCam() {
-  const id = guardar.get('cam');
-  return {
-    deviceId: id ? { ideal: id } : undefined,
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
-    frameRate: { ideal: 30 },
-  };
-}
-
-async function entrarVoz(id) {
-  if (canalVoz === id) return;
-  if (!temMidia) {
-    aviso('Voz, câmera e tela só funcionam por um endereço https:// ou em localhost.');
-    return;
-  }
-  if (canalVoz) sairVoz();
-  canalVoz = id;
-  atualizarPainel();
-  try {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() });
-    micStream.getAudioTracks().forEach((t) => (t.enabled = !mudo));
-  } catch (e) {
-    micStream = null;
-    aviso('Não consegui usar o microfone, você vai entrar só ouvindo.');
-  }
-  if (canalVoz !== id) { // trocou de sala enquanto esperava
-    micStream?.getTracks().forEach((t) => t.stop());
-    micStream = null;
-    return;
-  }
-  ctxAudio().resume?.();
-  musica = null;
-  socket.emit('entrar-voz', id);
-  enviarEstado();
-  sincronizarMusica();
-  tocarPum('entrada');
-  if (micStream) monitorarFala(eu, micStream);
-  atualizarPainel();
-  desenharCanais();
-  desenharVideos();
-}
-
-function sairVoz(avisarServidor = true) {
-  if (!canalVoz) return;
-  if (avisarServidor && socket && socket.connected) socket.emit('sair-voz');
-  if (avisarServidor) tocarPum('saida');
-  for (const id of [...pares.keys()]) fecharPar(id);
-  for (const s of [micStream, camStream, telaStream]) s?.getTracks().forEach((t) => t.stop());
-  micStream = camStream = telaStream = null;
-  canalVoz = null;
-  musica = null;
-  if (window.fecharJogoLocal) fecharJogoLocal();
-  meuReels = false;
-  reelsAtual = { dono: null };
-  sincronizarMusica();
-  pararAnalisadores();
-  atualizarPainel();
-  desenharCanais();
-  desenharVideos();
-}
-
-function enviarEstado() {
-  if (!canalVoz || !socket) return;
-  socket.emit('estado', {
-    mudo,
-    camId: camStream ? camStream.id : null,
-    telaId: telaStream ? telaStream.id : null,
-  });
-}
-
-function alternarMic() {
-  mudo = !mudo;
-  micStream?.getAudioTracks().forEach((t) => (t.enabled = !mudo));
-  enviarEstado();
-  atualizarPainel();
-}
-
-async function alternarCam() {
-  if (camStream) {
-    camStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
-    camStream = null;
-  } else {
-    let s;
-    try {
-      s = await navigator.mediaDevices.getUserMedia({ video: restricoesCam() });
-    } catch (e) {
-      aviso('Não consegui ligar a câmera (' + e.name + ').');
-      return;
-    }
-    if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
-    camStream = s;
-    camStream.getTracks().forEach((t) => enviarParaTodos(t, camStream));
-  }
-  enviarEstado();
-  atualizarPainel();
-  desenharVideos();
-}
-
-async function alternarTela() {
-  if (telaStream) return pararTela();
-  if (!temTela) {
-    aviso('Este navegador não consegue compartilhar a tela. Use Chrome, Edge ou Firefox no computador.');
-    return;
-  }
-  let s;
-  try {
-    s = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 30, max: 60 }, height: { ideal: 1080 } },
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true },
-      systemAudio: 'include',
-    });
-  } catch (e) {
-    if (e.name !== 'NotAllowedError') aviso('Não consegui compartilhar a tela (' + e.name + ').');
-    return;
-  }
-  if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
-  telaStream = s;
-  const video = telaStream.getVideoTracks()[0];
-  if (!telaStream.getAudioTracks().length) avisarSemSom(video);
-  if (video) {
-    video.contentHint = 'motion'; // prioriza fluidez (jogos)
-    video.addEventListener('ended', pararTela); // botão "parar" do navegador
-  }
-  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
-  enviarEstado();
-  atualizarPainel();
-  desenharVideos();
-}
-
-// Explica por que a tela foi compartilhada sem som e o que escolher da próxima vez
-function avisarSemSom(video) {
-  const tipo = video && video.getSettings ? video.getSettings().displaySurface : '';
-  if (tipo === 'window') {
-    aviso('🔇 Janela não manda som. Para ter som: pare e compartilhe a TELA INTEIRA marcando "Compartilhar áudio do sistema".');
-  } else if (tipo === 'browser') {
-    aviso('🔇 Sem som: pare e compartilhe de novo marcando "Compartilhar áudio da guia".');
-  } else {
-    aviso('🔇 Sem som: pare e compartilhe de novo marcando a opção de compartilhar áudio.');
-  }
-}
-
-function pararTela() {
-  if (!telaStream) return;
-  telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
-  telaStream = null;
-  if (meuReels) {
-    meuReels = false;
-    if (socket && socket.connected) socket.emit('reels-parar');
-  }
-  enviarEstado();
-  atualizarPainel();
-  desenharVideos();
-}
-
-function atualizarPainel() {
-  aplicarRecolher();
-  $('#painel-voz').hidden = !canalVoz;
-  if (!canalVoz || !info) return;
-  $('#voz-nome').textContent = info.canaisVoz.find((c) => c.id === canalVoz)?.nome || '';
-  const mic = $('#bt-mic');
-  mic.textContent = mudo ? '🔇' : '🎤';
-  mic.className = mudo ? 'desligado' : '';
-  $('#bt-cam').className = camStream ? 'ligado' : '';
-  $('#bt-tela').className = (telaStream && !meuReels ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
-  const btReels = $('#bt-reels');
-  const outroNoReels = reelsAtual.dono && reelsAtual.dono !== eu;
-  btReels.className = (meuReels ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
-  btReels.disabled = !!outroNoReels;
-  btReels.title = outroNoReels ? `${reelsAtual.nome} está no Modo Reels` : meuReels ? 'Sair do Modo Reels' : 'Modo Reels (Instagram / TikTok)';
-  const faixa = $('#faixa-reels');
-  faixa.hidden = !reelsAtual.dono;
-  if (reelsAtual.dono) {
-    $('#faixa-reels-texto').textContent = reelsAtual.dono === eu
-      ? `📱 Você está transmitindo o ${reelsAtual.plataforma} para a sala`
-      : `📱 ${reelsAtual.nome} está no Modo Reels (${reelsAtual.plataforma})`;
-    $('#bt-reels-sair').hidden = reelsAtual.dono !== eu;
-  }
-}
-
-$('#bt-mic').onclick = alternarMic;
-$('#bt-cam').onclick = alternarCam;
-$('#bt-tela').onclick = () => { if (meuReels) return aviso('Saia do Modo Reels antes de compartilhar a tela.'); alternarTela(); };
-
-// ---------- Modo Reels ----------
-const URL_REELS = { instagram: 'https://www.instagram.com/reels/', tiktok: 'https://www.tiktok.com/foryou' };
-
-$('#bt-reels').onclick = () => {
-  if (meuReels) return pararTela();
-  if (!temTela) return aviso('O Modo Reels só funciona no Chrome ou Edge do computador.');
-  if (reelsAtual.dono && reelsAtual.dono !== eu) return aviso(`${reelsAtual.nome} já está no Modo Reels.`);
-  plataformaEscolhida = null;
-  document.querySelectorAll('.opcao-reels').forEach((b) => b.classList.remove('escolhida'));
-  $('#bt-reels-comecar').disabled = true;
-  document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = 'app'));
-  $('#dlg-reels').showModal();
-};
-document.querySelectorAll('.opcao-reels').forEach((b) => {
-  b.onclick = () => {
-    plataformaEscolhida = b.dataset.plat;
-    document.querySelectorAll('.opcao-reels').forEach((x) => x.classList.toggle('escolhida', x === b));
-    document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = plataformaEscolhida === 'tiktok' ? 'TikTok' : 'Instagram'));
-    $('#bt-reels-comecar').disabled = false;
-    window.open(URL_REELS[plataformaEscolhida], '_blank');
-  };
-});
-
-$('#bt-reels-comecar').onclick = async () => {
-  if (!plataformaEscolhida || !canalVoz) return;
-  let s;
-  try {
-    s = await navigator.mediaDevices.getDisplayMedia({
-      video: { displaySurface: 'browser', frameRate: { ideal: 30, max: 60 }, height: { ideal: 1080 } },
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
-      preferCurrentTab: false,
-      selfBrowserSurface: 'exclude',
-      surfaceSwitching: 'include',
-      systemAudio: 'exclude',
-    });
-  } catch (e) {
-    if (e.name !== 'NotAllowedError') aviso('Não consegui começar a transmissão (' + e.name + ').');
-    return;
-  }
-  // garante a vaga (só uma pessoa por sala)
-  const resposta = await new Promise((ok) =>
-    socket.timeout(5000).emit('reels-iniciar', plataformaEscolhida, (err, r) => ok(err ? { ok: false, motivo: 'O servidor não respondeu.' } : r)));
-  if (!resposta.ok || !canalVoz) {
-    s.getTracks().forEach((t) => t.stop());
-    aviso(resposta.motivo || 'Não deu para entrar no Modo Reels.');
-    return;
-  }
-  if (!s.getAudioTracks().length) avisarSemSom(s.getVideoTracks()[0]);
-  $('#dlg-reels').close();
-  if (telaStream) pararTela();
-  meuReels = true;
-  telaStream = s;
-  const video = telaStream.getVideoTracks()[0];
-  if (video) {
-    video.contentHint = 'motion';
-    video.addEventListener('ended', pararTela);
-  }
-  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
-  enviarEstado();
-  atualizarPainel();
-  desenharVideos();
-};
-$('#bt-reels-sair').onclick = () => pararTela();
-
-// o servidor tirou a minha vaga (ex.: reconexão): para a transmissão
-function encerrarReelsLocal() {
-  if (!meuReels) return;
-  meuReels = false;
-  if (telaStream) {
-    telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
-    telaStream = null;
-    enviarEstado();
-  }
-}
-$('#bt-sair').onclick = () => sairVoz();
-
-// ================= Conexões WebRTC (uma por amigo) =================
-function criarPar(id) {
-  if (pares.has(id)) return pares.get(id);
-  const pc = new RTCPeerConnection({ iceServers });
-  const par = { id, pc, polite: eu < id, fazendoOferta: false, ignorarOferta: false, envios: new Map(), streams: new Map() };
-  pares.set(id, par);
-
-  pc.onicecandidate = ({ candidate }) => {
-    if (candidate) socket.emit('sinal', { para: id, dados: { candidate } });
-  };
-  pc.onnegotiationneeded = async () => {
-    try {
-      par.fazendoOferta = true;
-      await pc.setLocalDescription();
-      socket.emit('sinal', { para: id, dados: { description: pc.localDescription } });
-    } catch (e) {
-      console.error(e);
-    } finally {
-      par.fazendoOferta = false;
-    }
-  };
-  pc.ontrack = ({ track, streams }) => {
-    const s = streams[0] || new MediaStream([track]);
-    par.streams.set(s.id, s);
-    s.onremovetrack = () => {
-      if (!s.getTracks().length) par.streams.delete(s.id);
-      desenharVideos();
-    };
-    track.onunmute = desenharVideos;
-    desenharVideos();
-  };
-  pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed') {
-      pc.restartIce();
-      const u = usuarios.find((x) => x.id === id);
-      aviso(`Não consegui conectar direto com ${u ? u.nome : 'um amigo'}. Veja "TURN" no LEIA-ME.`);
-    }
-  };
-
-  if (micStream) micStream.getTracks().forEach((t) => enviarTrack(par, t, micStream));
-  else pc.addTransceiver('audio', { direction: 'recvonly' });
-  if (camStream) camStream.getTracks().forEach((t) => enviarTrack(par, t, camStream));
-  if (telaStream) telaStream.getTracks().forEach((t) => enviarTrack(par, t, telaStream));
-  return par;
-}
-
-async function receberSinal({ de, dados }) {
-  if (!canalVoz) return;
-  const par = pares.get(de) || criarPar(de);
-  const { pc } = par;
-  try {
-    if (dados.description) {
-      const d = dados.description;
-      const colisao = d.type === 'offer' && (par.fazendoOferta || pc.signalingState !== 'stable');
-      par.ignorarOferta = !par.polite && colisao;
-      if (par.ignorarOferta) return;
-      await pc.setRemoteDescription(d);
-      if (d.type === 'offer') {
-        await pc.setLocalDescription();
-        socket.emit('sinal', { para: de, dados: { description: pc.localDescription } });
-      }
-    } else if (dados.candidate) {
-      try {
-        await pc.addIceCandidate(dados.candidate);
-      } catch (e) {
-        if (!par.ignorarOferta) throw e;
-      }
-    }
-  } catch (e) {
-    console.error('Erro de sinalização', e);
-  }
-}
-
-function enviarTrack(par, track, stream) {
-  par.envios.set(track, par.pc.addTrack(track, stream));
-}
-function enviarParaTodos(track, stream) {
-  for (const par of pares.values()) enviarTrack(par, track, stream);
-}
-function pararDeEnviar(track) {
-  for (const par of pares.values()) {
-    const sender = par.envios.get(track);
-    if (sender) {
-      try { par.pc.removeTrack(sender); } catch { /* conexão já fechada */ }
-      par.envios.delete(track);
-    }
-  }
-}
-function trocarTrack(stream, velho, novo) {
-  for (const par of pares.values()) {
-    const sender = par.envios.get(velho);
-    if (sender) {
-      sender.replaceTrack(novo);
-      par.envios.delete(velho);
-      par.envios.set(novo, sender);
-    }
-  }
-  stream.removeTrack(velho);
-  stream.addTrack(novo);
-  velho.stop();
-}
-
-function fecharPar(id) {
-  const par = pares.get(id);
-  if (!par) return;
-  par.pc.close();
-  pares.delete(id);
-  for (const [sid, a] of analisadores) {
-    if (a.idUsuario === id) { try { a.src.disconnect(); } catch { /* ok */ } analisadores.delete(sid); }
-  }
-  desenharVideos();
-}
-
-// ================= Desenho dos vídeos =================
-const tiles = new Map(); // chave -> elemento
-
-function obter(chave, criar) {
-  let el = tiles.get(chave);
-  if (!el) { el = criar(); tiles.set(chave, el); }
+// ================= Configurações (sons e notificações) =================
+const ligarCaixa = (id, chave, padraoLigado) => {
+  const el = $(id);
+  el.checked = padraoLigado ? guardar.get(chave) !== 'nao' : guardar.get(chave) === 'sim';
+  el.onchange = () => guardar.set(chave, el.checked ? 'sim' : 'nao');
   return el;
-}
-
-function novoTile(tipo) {
-  const d = document.createElement('div');
-  d.className = 'tile ' + tipo;
-  d.innerHTML = '<video autoplay playsinline></video><div class="avatar"></div><div class="rotulo"></div><div class="carregando" hidden>Conectando…</div>';
-  const v = d.querySelector('video');
-  if (tipo === 'tela') {
-    // volume da transmissão: vale só para quem está assistindo
-    const vol = document.createElement('div');
-    vol.className = 'vol-tela';
-    vol.hidden = true;
-    vol.innerHTML = '<button type="button" title="Silenciar a transmissão só para você">🔊</button><input type="range" min="0" max="100" title="Volume da transmissão (só para você)">';
-    vol.addEventListener('dblclick', (ev) => ev.stopPropagation());
-    vol.addEventListener('click', (ev) => ev.stopPropagation());
-    vol.querySelector('button').onclick = () => {
-      const k = 'vol-tela-mudo:' + d.dataset.nome;
-      guardar.set(k, guardar.get(k) === 'sim' ? 'nao' : 'sim');
-      aplicarVolumeTela(d);
-    };
-    vol.querySelector('input').oninput = (ev) => {
-      guardar.set('vol-tela:' + d.dataset.nome, ev.target.value);
-      if (Number(ev.target.value) > 0) guardar.set('vol-tela-mudo:' + d.dataset.nome, 'nao');
-      aplicarVolumeTela(d);
-    };
-    d.append(vol);
+};
+ligarCaixa('#chk-sons', 'sons', true);
+ligarCaixa('#chk-som-msg', 'som-msg', true);
+const chkNotificar = ligarCaixa('#chk-notificar', 'notificar', false);
+chkNotificar.addEventListener('change', async () => {
+  if (!chkNotificar.checked || !('Notification' in window)) return;
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') {
+    chkNotificar.checked = false;
+    guardar.set('notificar', 'nao');
+    aviso({ texto: 'O navegador não deixou mostrar notificações.', icone: 'bell-off' });
   }
-  d.addEventListener('dblclick', () => {
-    if (document.fullscreenElement) document.exitFullscreen();
-    else d.requestFullscreen?.();
-  });
-  d.addEventListener('click', () => v.paused && v.srcObject && v.play().catch(() => {}));
-  $('#grade').append(d);
-  return d;
-}
-
-function aplicarVolumeTela(t) {
-  const v = t.querySelector('video');
-  const nome = t.dataset.nome;
-  const salvo = guardar.get('vol-tela:' + nome);
-  const volume = salvo === null ? 100 : Number(salvo);
-  const mudo = guardar.get('vol-tela-mudo:' + nome) === 'sim' || volume === 0;
-  v.volume = Math.max(0, Math.min(1, volume / 100));
-  v.muted = mudo;
-  const caixa = t.querySelector('.vol-tela');
-  caixa.querySelector('input').value = volume;
-  caixa.querySelector('button').textContent = mudo ? '🔇' : volume < 40 ? '🔉' : '🔊';
-}
-
-function atualizarTile(t, o) {
-  const v = t.querySelector('video');
-  const temVideo = !!(o.stream && o.stream.getVideoTracks().length);
-  const alvo = temVideo ? o.stream : null;
-  t.dataset.nome = o.nome;
-  const caixaVol = t.querySelector('.vol-tela');
-  if (caixaVol) {
-    const temSom = !o.mutar && !!(o.stream && o.stream.getAudioTracks().length);
-    caixaVol.hidden = !temSom;
-    if (temSom) aplicarVolumeTela(t);
-    else v.muted = true;
-  } else {
-    v.muted = !!o.mutar;
-  }
-  if (v.srcObject !== alvo) {
-    v.srcObject = alvo;
-    if (alvo) v.play().catch(() => {});
-  }
-  v.classList.toggle('espelho', !!o.espelhar);
-  t.classList.toggle('com-video', temVideo);
-  preencherAvatar(t.querySelector('.avatar'), o.nome || '?');
-  t.querySelector('.rotulo').textContent = (o.mudo ? '🔇 ' : '') + o.rotulo;
-  t.querySelector('.carregando').hidden = !o.carregando;
-  t.style.order = o.ordem;
-}
-
-function desenharVideos() {
-  $('#area-video').hidden = !canalVoz;
-  const desejados = new Set();
-
-  if (canalVoz) {
-    const naSala = usuarios.filter((u) => u.voz === canalVoz);
-    if (!naSala.some((u) => u.id === eu)) naSala.unshift({ id: eu, nome: meuNome, mudo });
-    for (const u of naSala) {
-      const souEu = u.id === eu;
-      const par = pares.get(u.id);
-
-      const telaId = souEu ? telaStream?.id : u.telaId;
-      if (telaId) {
-        const s = souEu ? telaStream : par?.streams.get(telaId);
-        const chave = 's:' + u.id;
-        desejados.add(chave);
-        const eReels = reelsAtual.dono === u.id;
-        const tileTela = obter(chave, () => novoTile('tela'));
-        tileTela.classList.toggle('reels', eReels);
-        atualizarTile(tileTela, {
-          nome: u.nome,
-          rotulo: eReels ? `📱 ${u.nome} — ${reelsAtual.plataforma}` : u.nome + ' — tela',
-          stream: s, mutar: souEu, carregando: !s, ordem: 0,
-        });
-      }
-
-      const cam = souEu ? camStream : (u.camId ? par?.streams.get(u.camId) : null);
-      const chave = 'u:' + u.id;
-      desejados.add(chave);
-      atualizarTile(obter(chave, () => novoTile('pessoa')), {
-        nome: u.nome, rotulo: u.nome + (souEu ? ' (você)' : ''), stream: cam, mutar: true,
-        espelhar: souEu, mudo: souEu ? mudo : u.mudo, ordem: 1,
-      });
-    }
-
-    // Som dos amigos (o som da tela compartilhada toca pelo próprio vídeo)
-    for (const par of pares.values()) {
-      const u = usuarios.find((x) => x.id === par.id);
-      for (const s of par.streams.values()) {
-        if (u && s.id === u.telaId) continue;
-        if (!s.getAudioTracks().length) continue;
-        const chave = 'a:' + s.id;
-        desejados.add(chave);
-        const a = obter(chave, () => {
-          const el = document.createElement('audio');
-          el.autoplay = true;
-          $('#audios').append(el);
-          return el;
-        });
-        if (a.srcObject !== s) { a.srcObject = s; a.play().catch(() => {}); }
-        monitorarFala(par.id, s);
-      }
-    }
-  }
-
-  $('#grade').classList.toggle('com-tela', [...desejados].some((k) => k.startsWith('s:')));
-
-  for (const [chave, el] of tiles) {
-    if (desejados.has(chave)) continue;
-    const midia = el.tagName === 'AUDIO' ? el : el.querySelector('video');
-    if (midia) midia.srcObject = null;
-    el.remove();
-    tiles.delete(chave);
-  }
-}
-
-// ================= Indicador de quem está falando =================
-let _ctx = null;
-const analisadores = new Map(); // streamId -> { an, src, idUsuario, dados, ultimo }
-function ctxAudio() {
-  if (!_ctx) _ctx = new (window.AudioContext || window.webkitAudioContext)();
-  return _ctx;
-}
-function monitorarFala(idUsuario, stream) {
-  if (!stream || !stream.getAudioTracks().length || analisadores.has(stream.id)) return;
-  try {
-    const ctx = ctxAudio();
-    const src = ctx.createMediaStreamSource(stream);
-    const an = ctx.createAnalyser();
-    an.fftSize = 512;
-    src.connect(an);
-    analisadores.set(stream.id, { an, src, idUsuario, dados: new Uint8Array(an.fftSize), ultimo: 0 });
-    if (analisadores.size === 1) requestAnimationFrame(loopFala);
-  } catch (e) {
-    console.warn('Sem indicador de fala:', e);
-  }
-}
-function loopFala() {
-  if (!analisadores.size) return;
-  const agora = performance.now();
-  const falando = new Set();
-  for (const a of analisadores.values()) {
-    a.an.getByteTimeDomainData(a.dados);
-    let max = 0;
-    for (const x of a.dados) { const d = Math.abs(x - 128); if (d > max) max = d; }
-    if (max > 10) a.ultimo = agora;
-    if (agora - a.ultimo < 300) falando.add(a.idUsuario);
-  }
-  for (const [chave, el] of tiles) {
-    if (chave.startsWith('u:')) el.classList.toggle('falando', falando.has(chave.slice(2)));
-  }
-  requestAnimationFrame(loopFala);
-}
-function pararAnalisadores() {
-  for (const a of analisadores.values()) { try { a.src.disconnect(); } catch { /* ok */ } }
-  analisadores.clear();
-}
-
-// ================= Escolher microfone e câmera =================
-async function preencherDispositivos() {
-  if (!temMidia) return;
-  const lista = await navigator.mediaDevices.enumerateDevices();
-  const preencher = (sel, tipo, chave, rotulo) => {
-    sel.replaceChildren();
-    const itens = lista.filter((d) => d.kind === tipo);
-    itens.forEach((d, i) => {
-      const o = document.createElement('option');
-      o.value = d.deviceId;
-      o.textContent = d.label || `${rotulo} ${i + 1}`;
-      sel.append(o);
-    });
-    const salvo = guardar.get(chave);
-    if (salvo && itens.some((d) => d.deviceId === salvo)) sel.value = salvo;
+});
+function ligarVolume(id, chave, padrao) {
+  const el = $(id);
+  el.value = guardar.get(chave) === null ? padrao : guardar.get(chave);
+  el.oninput = () => {
+    guardar.set(chave, el.value);
+    Som.aplicarVolumes();
+    if (chave === 'vol-trilha') { const g = $('#vol-trilha'); if (g) g.value = el.value; }
   };
-  preencher($('#sel-mic'), 'audioinput', 'mic', 'Microfone');
-  preencher($('#sel-cam'), 'videoinput', 'cam', 'Câmera');
 }
+ligarVolume('#vol-efeitos', 'vol-efeitos', 70);
+ligarVolume('#vol-trilha-config', 'vol-trilha', 45);
+$('#vol-efeitos').addEventListener('change', () => Som.tocar('pop'));
 
-$('#bt-config').onclick = async () => {
-  await preencherDispositivos();
-  $('#dlg-config').showModal();
-};
-
-$('#sel-mic').onchange = async (e) => {
-  guardar.set('mic', e.target.value);
-  if (!micStream) return;
-  try {
-    const novo = (await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() })).getAudioTracks()[0];
-    novo.enabled = !mudo;
-    const sid = micStream.id;
-    trocarTrack(micStream, micStream.getAudioTracks()[0], novo);
-    const a = analisadores.get(sid);
-    if (a) { try { a.src.disconnect(); } catch { /* ok */ } analisadores.delete(sid); }
-    monitorarFala(eu, micStream);
-  } catch (err) {
-    aviso('Não consegui trocar o microfone.');
+// ---------- Fundo com manchas ----------
+(() => {
+  const fundo = $('#fundo');
+  const cores = ['#ff6fae', '#f6c344', '#a6d14b', '#8c6cff', '#ff8a3d'];
+  for (let i = 0; i < 9; i++) {
+    const b = document.createElement('span');
+    const tam = 140 + Math.random() * 260;
+    b.style.width = b.style.height = tam + 'px';
+    b.style.left = Math.random() * 100 + '%';
+    b.style.top = Math.random() * 100 + '%';
+    b.style.background = cores[i % cores.length];
+    b.style.animationDuration = 18 + Math.random() * 20 + 's';
+    b.style.animationDelay = -Math.random() * 20 + 's';
+    fundo.append(b);
   }
-};
-
-$('#sel-cam').onchange = async (e) => {
-  guardar.set('cam', e.target.value);
-  if (!camStream) return;
-  try {
-    const novo = (await navigator.mediaDevices.getUserMedia({ video: restricoesCam() })).getVideoTracks()[0];
-    trocarTrack(camStream, camStream.getVideoTracks()[0], novo);
-    desenharVideos();
-  } catch (err) {
-    aviso('Não consegui trocar a câmera.');
-  }
-};
-
-if (!temTela) $('#bt-tela').classList.add('sem-suporte');
+})();

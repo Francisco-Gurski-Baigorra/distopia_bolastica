@@ -1,8 +1,6 @@
-# 🟢 Distopia Bolastica: A versão melhorada do Discord!
+# Distopia Bolastica: A versão melhorada do Discord!
 
-Canais de texto, salas de voz, **câmera** e **compartilhamento de tela** (com som), só para você e seus amigos, protegido por senha.
-
-Para trocar o logo, substitua o arquivo `public/logo.png` por outra imagem quadrada com o mesmo nome.
+Canais de texto, salas de voz, **câmera**, **compartilhamento de tela com som**, bot de música, soundboard e **4 jogos** para jogar na call, só para você e seus amigos, protegido por senha.
 
 O programa roda no **seu computador**. Seus amigos não instalam nada: eles só abrem um link no navegador (Chrome, Edge ou Firefox).
 
@@ -12,58 +10,135 @@ O programa roda no **seu computador**. Seus amigos não instalam nada: eles só 
 
 **Só na primeira vez:**
 1. Instale o **Node.js** (versão "LTS"): https://nodejs.org
-2. Abra o `1-iniciar.bat` uma vez: ele cria o arquivo **`configuracao.json`** (feche a janela depois). Abra o `configuracao.json` no Bloco de Notas e **troque a senha**. Se quiser, mude também o nome do servidor e os canais. Salve.
+2. Abra o arquivo **`configuracao.json`** no Bloco de Notas e **troque a senha**. Se quiser, mude também o nome do servidor e os canais. Salve.
+   (Se o arquivo ainda não existir, ele é criado sozinho na primeira vez que você abrir o `1-iniciar.bat`.)
 
 **Toda vez que forem jogar:**
 1. Dê dois cliques em **`1-iniciar.bat`**. Uma janela preta abre (deixe ela aberta) e o Distopia Bolastica aparece no navegador.
-2. Dê dois cliques em **`2-abrir-para-amigos.bat`**. Na primeira vez ele instala uma ferramenta e pede para você abrir de novo.
-3. Nessa janela vai aparecer um endereço parecido com
-   `https://palavras-aleatorias.trycloudflare.com`
-   **Mande esse link e a senha para seus amigos.** Pronto!
+2. Escolha **um** jeito de abrir para os amigos:
+   - **`2-abrir-para-amigos.bat`** (o mais estável). Aparece um endereço parecido com `https://palavras-aleatorias.trycloudflare.com`. O nome muda toda vez.
+   - **`2b-link-com-nome.bat`** (link com o nome do servidor). Aparece **`https://distopia-bolastica.loca.lt`**. Na primeira vez que cada amigo abre, o site loca.lt mostra uma página pedindo uma **"Tunnel Password"**: é só ele digitar o número que aparece na janela preta (é o endereço de internet da sua casa). Depois disso, a página não aparece de novo por uns dias. Esse serviço é gratuito e às vezes fica fora do ar: se der problema, use o `2-abrir-para-amigos.bat`.
+3. **Mande o link e a senha para seus amigos.** Pronto!
 
-> O link muda toda vez que você abre o `2-abrir-para-amigos.bat`. Enquanto as duas janelas estiverem abertas, o servidor fica no ar. Fechou, acabou.
+> Enquanto as janelas pretas estiverem abertas, o servidor fica no ar. Fechou, acabou.
 
-**Mac/Linux:** rode `sh iniciar-mac-linux.sh` (precisa do Node.js e do `cloudflared`; no Mac: `brew install cloudflared`).
+**Mac/Linux:** rode `sh iniciar-mac-linux.sh` (precisa do Node.js e do `cloudflared`; no Mac: `brew install cloudflared`). Para o link com nome: `sh iniciar-mac-linux.sh nome`.
+
+### Quer um link com nome que nunca muda (ex.: distopiabolastica.com.br)?
+Os links grátis acima mudam ou dependem de serviços de terceiros. Para ter um endereço fixo e seu:
+1. Compre um domínio (um `.com.br` custa uns R$ 40 por ano no registro.br).
+2. Crie uma conta grátis na Cloudflare e coloque o domínio nela.
+3. No painel da Cloudflare, vá em **Zero Trust > Networks > Tunnels**, crie um túnel, siga o passo a passo para instalar no seu PC e aponte o endereço (ex.: `distopiabolastica.com.br`) para `http://localhost:3000`.
+4. A partir daí, é só abrir o `1-iniciar.bat`: o link fixo funciona sozinho.
 
 ---
 
-## Como usar
+## O que tem
 
-- **Canais de texto** (`# geral`...): clique e converse. As mensagens ficam salvas na pasta `dados`.
-- **Salas de voz** (`🔊 Sala 1`...): clique para entrar. O navegador vai pedir permissão para usar o microfone: aceite.
-- No painel de baixo, à esquerda:
-  - 🎤 liga e desliga o microfone
-  - 📷 liga e desliga a câmera
-  - 🖥️ compartilha a tela. Escolha **uma janela** (o jogo) ou a **tela inteira**. Para mandar o som do jogo, marque "Compartilhar áudio" na janela do navegador.
-  - 📞 sai da sala
-- **Foto de perfil:** clique no seu nome (embaixo, à esquerda) e em "Escolher foto".
-- **Renomear sala:** passe o mouse sobre a sala e clique no ✏️ (ou no ✏️ ao lado do nome do canal, no topo do chat). Qualquer pessoa do grupo pode renomear.
-- **Sons de pum:** tocam quando alguém entra ou sai da sua sala de voz. Para desligar só para você, clique em ⚙️ e desmarque a opção. Para trocar por outro som, coloque arquivos `entrada.mp3` e `saida.mp3` na pasta `public/sons`.
-- **Figurinhas:** clique no 😜 ao lado da caixa de mensagem. Clique numa figurinha para enviar, ou em **＋ Adicionar** para transformar uma imagem sua em figurinha (GIF continua animado). Só quem adicionou consegue apagar (passe o mouse e clique no ✕). Para colocar figurinhas fixas, jogue as imagens na pasta `public/figurinhas-fixas`.
-- **Bot de música:** entre numa sala de voz e use o painel 🎵 na esquerda. Cole um link do YouTube e clique em ＋: a música toca para todo mundo da sala ao mesmo tempo. Qualquer um pode pausar ⏸, pular ⏭ ou tirar músicas da fila (✕). O **volume e o 🔇 valem só para você**: quem não quiser ouvir abaixa o seu, sem afetar os outros. Se aparecer "Clique para ouvir", é só clicar (o navegador às vezes bloqueia o som automático). Alguns vídeos (principalmente clipes oficiais de gravadora) não deixam tocar fora do YouTube; esses são pulados sozinhos.
-- **Modo Reels (📱):** numa sala de voz, clique no 📱, escolha Instagram ou TikTok (abre o site oficial numa aba nova: entre na sua conta lá). Volte, clique em **Começar transmissão**, escolha a **guia do Instagram/TikTok** e deixe marcado **"Compartilhar áudio da guia"**. Todo mundo da sala vê e ouve você rolando os vídeos. **Só uma pessoa por sala** pode usar por vez; para sair, clique em **Sair do Modo Reels** (ou no 📱 de novo). Funciona no Chrome ou Edge do computador.
-- **Volume da transmissão:** quando alguém está transmitindo a tela ou no Modo Reels, aparece um 🔊 com uma barra no canto da transmissão. Ele muda o volume **só para você**; os outros continuam ouvindo normal.
-- **Jogos (🎮):** numa sala de voz, clique no 🎮 e escolha o jogo. Ele abre para todo mundo da sala, no lugar das câmeras (a voz continua). Use **Tela cheia** para jogar melhor, **Ver câmeras** para esconder o jogo só para você, e **Fechar jogo** para encerrar para todos.
-  - **🕵️ Bola Detetive** (4+ pessoas): dois times, Verde e Roxo, com 24 cartas na mesa. Cada time tem um **detetive-chefe**, que vê o segredo de todas as cartas e dá uma **dica de uma palavra + um número**, e **investigadores**, que tentam achar as **provas** do próprio time (clique 1x para marcar, 2x para revelar). Carta **inocente** passa a vez, **⭐ coringa** dá +1 chute e a **💣 Bomba de Gosma** faz o time perder na hora. Cada vez tem **tempo** (Rápido, Normal ou Sem pressa, escolhido antes de começar): se o chefe não der a dica ou os investigadores não terminarem a tempo, a vez passa. As palavras ficam em `jogos/palavras-lista.js`, dá para adicionar mais.
-  - **⚽ Fut dos Bola** (2+ pessoas): futebol por turnos. Arraste a partir dos seus bonecos para mirar (seta maior = chute mais forte). Todo mundo mira ao mesmo tempo, sem ver a mira do adversário, e clica em **Pronto**. Aí a jogada acontece com física de verdade. Primeiro a fazer 3 gols vence. Os bonecos usam a foto de perfil de cada um.
-  - **🏎️ Bola Kart** (1 a 8 pilotos): corrida 3D de 3 voltas. **↑/W** acelera, **↓/S** freia e dá ré, **←→/AD** vira, **Espaço** usa o item, **R** volta para a pista. Pegue as caixas **?** para ganhar ⚡ turbo ou 🟢 gosma (jogue atrás de você para os outros escorregarem). As faixas laranjas no chão dão turbo.
-- ⚙️ (perto do seu nome): escolhe qual microfone e qual câmera usar.
-- **Clique duas vezes** num vídeo para ver em tela cheia.
-- A borda verde mostra quem está falando.
+### Chat
+- **Canais de texto** com histórico salvo no seu PC (pasta `dados`).
+- **Formatação:** `**negrito**`, `*itálico*`, `~~riscado~~`, `||spoiler||` (clique para ver), `` `código` `` e blocos de código com três crases. Links viram clicáveis.
+- **Menções:** escreva `@` e o nome (aparece uma lista para escolher). Quem foi mencionado vê a mensagem destacada e ouve um aviso. `@todos` chama todo mundo.
+- **Responder, editar e apagar:** passe o mouse na mensagem. Seta para cima na caixa vazia edita a sua última mensagem.
+- **Imagens:** botão de imagem, **Ctrl+V** de um print, ou arraste o arquivo para o chat. Clique na imagem para ver grande.
+- **Figurinhas:** botão de figurinha ao lado da caixa de mensagem. Qualquer um pode adicionar (GIF continua animado) e todo mundo pode usar. Só quem adicionou consegue apagar.
+- **"Fulano está digitando..."** e **contador de não lidas** em cada canal (também aparece no título da aba).
+- **Notificações:** nas Configurações, ligue "Avisar quando me mencionarem" para receber aviso do Windows quando a aba estiver escondida.
+
+### Voz, câmera e tela
+- Clique numa **sala de voz** para entrar. Os botões ficam embaixo, à esquerda: **microfone**, **ensurdecer** (não ouvir ninguém), **câmera**, **compartilhar tela**, **Modo Reels**, **jogos** e **sair**.
+- **Apertar para falar:** nas Configurações, ligue "Apertar para falar" e escolha a tecla (padrão: V).
+- **Qualidade da tela:** 720p, 1080p ou 1080p a 60 quadros (Configurações).
+- **Som da tela:** compartilhe uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema"). Se começar sem som, o Distopia avisa.
+- **Volume de cada pessoa:** clique com o botão direito no vídeo de alguém (ou no nome dela na lista) para mudar o volume dela **só para você**, ou silenciar.
+- **Volume da transmissão:** quem está assistindo uma tela tem uma barrinha de volume no canto da transmissão (vale só para você).
+- **Modo Reels:** compartilhe o Instagram ou o TikTok (abre o site oficial numa aba nova: entre na sua conta lá) com som. Só uma pessoa por sala por vez.
+- **Soundboard:** botão de sons no painel da voz: buzina, badum-tss, risada, grilo, sirene e outros, para todo mundo da sala ouvir.
+- **Sons de pum** quando alguém entra ou sai da sala (dá para desligar nas Configurações).
+- **Caiu a internet?** O Distopia reconecta sozinho e te coloca de volta na sala.
+- **Clique duas vezes** num vídeo para ver em tela cheia. A borda mostra quem está falando.
+
+### Bot de música
+Na esquerda, com você numa sala de voz: cole um link do YouTube e clique em **+**. A música toca para todo mundo da sala ao mesmo tempo. Qualquer um pode pausar, pular ou tirar da fila. O **volume vale só para você**. Alguns vídeos (principalmente clipes oficiais de gravadora) não deixam tocar fora do YouTube; esses são pulados sozinhos.
+
+### Perfil e horas
+Clique no seu nome (embaixo, à esquerda):
+- **Foto de perfil** (aparece no chat, na call e **dentro de todos os jogos**, atualizando na hora).
+- **Suas horas:** tempo em call, tempo jogando, tempo online, mensagens enviadas e vitórias em cada jogo.
+- **Ranking da galera:** quem passa mais tempo na call, quem mais joga, quem mais ganha e quem mais fala.
+- Clique no nome de qualquer amigo para ver o cartão dele.
+
+---
+
+## Jogos
+
+Numa sala de voz, clique no botão de **jogos** e escolha. O jogo abre para todo mundo da sala (a voz continua). Cada jogo tem **trilha sonora própria** (botão de nota musical no topo para ligar, desligar e mudar o volume, só para você).
+
+- **Ver câmeras:** durante o jogo, as câmeras de quem está com a câmera ligada aparecem em **miniatura** num cantinho, para ver a reação da galera. Dá para arrastar a caixinha para onde quiser.
+- **Tela cheia** para jogar melhor, **Esconder jogo** para voltar às câmeras só para você, e **Fechar jogo** para encerrar para todos.
+
+### Bola Detetive (4 ou mais pessoas)
+Dois times, **Laranja** e **Azul**, com 24 cartas na mesa. Cada time tem um **detetive-chefe**, que vê o segredo de todas as cartas e dá uma **dica de uma palavra + um número**, e **investigadores**, que tentam achar as provas do próprio time (clique 1 vez para marcar, 2 vezes para revelar).
+- Carta **inocente** passa a vez, **coringa** (estrela) dá mais um chute e a **bomba** faz o time perder na hora.
+- Cada vez tem **tempo** (Rápido, Normal ou Sem pressa). Se acabar, a vez passa.
+- **Sortear times** monta os times sozinho. O **placar da noite** guarda quantas partidas cada time ganhou.
+- As palavras ficam em `jogos/palavras-lista.js`: dá para adicionar mais.
+
+### Fut dos Bola (2 ou mais pessoas)
+Futebol por turnos com física de verdade. Cada time tem 3 bonecos com a foto do dono.
+- **Arraste** a partir dos seus bonecos para mirar (seta maior = chute mais forte). Aparece uma linha mostrando até onde o boneco vai.
+- Todo mundo mira ao mesmo tempo, sem ver a mira do adversário, e clica em **Pronto**.
+- **Clique** num boneco seu para os poderes: **Super chute** (bem mais forte, 3 por partida) e **Muralha** (o boneco não se mexe e vira uma parede nessa rodada, 3 por partida; atalho: botão direito).
+- Gol tem **replay em câmera lenta**. Escolha 3 ou 5 gols e o tempo para mirar.
+
+### Bola Kart (1 a 8 pilotos, com bots)
+Corrida 3D. A cabeça de cada piloto é a foto de perfil dele.
+- **3 pistas:** Pântano Grudento, Fábrica de Chiclete e Lixão Mostarda. Escolha 2, 3 ou 5 voltas e de 0 a 5 **bots** (Bot Chulé, Bot Meleca, Bot Remela...).
+- **W/seta para cima** acelera, **S/seta para baixo** freia e dá ré, **A D/setas** viram, **Shift** derrapa (segure numa curva e solte para ganhar um mini turbo: faísca azul = turbo pequeno, laranja = turbo grande), **Espaço** usa o item, **R** volta para a pista.
+- **Caixas de item:** Turbo, Turbo triplo, Poça de gosma (larga atrás), Bola de meleca (atira para frente e persegue), Bolha protetora, Pum fedorento (deixa todo mundo perto tonto) e Bomba de chulé (cai em cima de quem está em 1º). Quem está atrás ganha itens melhores.
+- Faixas laranjas no chão dão turbo. Tem mapa com a foto de cada piloto, ranking ao vivo, melhor volta e aviso de contramão.
+
+### Truco Gaúcho (2, 4 ou 6 pessoas)
+Baralho espanhol de 40 cartas e as regras do truco gaúcho. Entre no **Time Brasa** ou no **Time Geada**: com 2 pessoas é **1x1**, com 4 é **2x2** e com 6 é **3x3** (lugares alternados, como na mesa de verdade).
+- **Ordem das cartas** (da mais forte para a mais fraca): Espadão (ás de espada), Bastião (ás de basto), 7 de espada, 7 de ouro, os 3, os 2, ás de copa e de ouro, reis (12), cavalos (11), sotas (10), 7 de copa e de basto, 6, 5 e 4. Tem um resumo com as cartas desenhadas no "Como funciona" antes de começar.
+- **Truco** vale 2, **Retruco** 3, **Vale quatro** 4. Quem corre ("não quero") dá o valor anterior.
+- **Envido** (só na primeira vaza): 2 cartas do mesmo naipe = 20 + a soma delas (figuras valem 0). Envido 2, Real envido 3, Falta envido = o que falta para quem está na frente fechar. "O envido está primeiro": dá para cantar envido em resposta a um truco.
+- **Flor** (três cartas do mesmo naipe) vale 3 e mata o envido; flor contra flor vale 6. Dá para jogar **sem flor**.
+- **Ir ao mazo** desiste da mão.
+- Partida de **24 pontos** (12 nas ruins, 12 nas boas, marcados com palitinhos) ou de 12.
+- **Sinais:** nas duplas e trios, mande um sinal secreto para o parceiro (ex.: "Tenho o Espadão"). Só o seu time vê.
+- Cada jogada tem tempo (20, 30 ou 45 segundos). Se a pessoa demorar ou cair, joga a carta mais fraca sozinha. Se ela voltar (com o mesmo apelido), pega o lugar de volta com as mesmas cartas.
+
+---
+
+## Personalizar
+
+- **Logo:** troque o arquivo `public/logo.png` por outra imagem quadrada com o mesmo nome.
+- **Nome do servidor, senha e canais:** no `configuracao.json`.
+- **Renomear sala ou canal:** passe o mouse sobre ela e clique no lápis. Qualquer pessoa do grupo pode renomear.
+- **Sons de entrar e sair:** coloque arquivos `entrada.mp3` e `saida.mp3` na pasta `public/sons`.
+- **Figurinhas fixas:** jogue imagens na pasta `public/figurinhas-fixas`.
+
+---
+
+## Como atualizar para uma versão nova
+1. Feche as janelas pretas.
+2. Descompacte o zip novo **por cima** da pasta antiga (substituindo os arquivos).
+3. O seu `configuracao.json` (com a senha) e a pasta `dados` (mensagens, fotos, horas) **não vêm no zip**, então continuam do jeito que estavam.
+4. Abra o `1-iniciar.bat` (na primeira vez depois de atualizar ele instala o que for preciso sozinho).
 
 ---
 
 ## Dicas e limites
 
-- **Quantas pessoas?** O vídeo vai direto de um amigo para o outro, sem passar por servidor. Isso funciona muito bem para **até 5 ou 6 pessoas** com câmera ligada ao mesmo tempo. Só voz aguenta mais gente.
-- **Som da tela:** o navegador só manda som quando você compartilha uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema", só no Windows). Compartilhando uma **janela** sozinha (ex.: só o jogo), o Chrome não pega o som: para jogo com som, compartilhe a tela inteira. Se começar sem som, o Distopia avisa.
-- **Jogos em tela cheia:** se a tela compartilhada ficar preta, coloque o jogo em modo **"janela sem bordas"** (borderless) ou compartilhe a tela inteira.
-- **Eco no som da tela:** ao compartilhar a tela inteira com áudio do sistema, seus amigos podem ouvir a própria voz de volta. Prefira compartilhar só a **janela do jogo**.
+- **Quantas pessoas?** O vídeo vai direto de um amigo para o outro. Funciona muito bem para **até 5 ou 6 pessoas** com câmera ligada ao mesmo tempo. Só voz aguenta mais gente.
+- **Jogos em tela cheia:** se a tela compartilhada ficar preta, coloque o jogo em modo **"janela sem bordas"** ou compartilhe a tela inteira.
+- **Eco no som da tela:** ao compartilhar a tela inteira com áudio do sistema, seus amigos podem ouvir a própria voz de volta. Use fone.
 - **Celular:** dá para entrar, conversar, falar e ver as telas, mas a maioria dos celulares não deixa compartilhar a tela pelo navegador.
 - **Seu PC precisa ficar ligado** enquanto vocês usam.
 
 ### Algum amigo entra na sala, mas não vê nem ouve ninguém?
-Algumas internets (geralmente a 4G ou redes de faculdade e empresa) bloqueiam a conexão direta. A solução é um servidor **TURN**, que repassa o vídeo:
+Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a conexão direta. A solução é um servidor **TURN**, que repassa o vídeo:
 1. Crie uma conta grátis num serviço de TURN (por exemplo, o Open Relay da Metered: https://www.metered.ca/tools/openrelay/ ). Ele te dá um endereço, um usuário e uma senha.
 2. Coloque esses dados no `configuracao.json`, na parte `"turn"`:
    ```json
@@ -81,11 +156,13 @@ Algumas internets (geralmente a 4G ou redes de faculdade e empresa) bloqueiam a 
 
 - Qualquer pessoa com o link **e a senha** entra. Use uma senha boa e só passe para quem você confia.
 - Errou a senha 5 vezes, o endereço fica bloqueado por 5 minutos.
-- As mensagens, fotos de perfil e nomes das salas ficam só no seu computador, na pasta `dados`. Para apagar o histórico, apague esse arquivo com o servidor fechado.
+- Mensagens, imagens, fotos de perfil, horas e nomes das salas ficam só no seu computador, na pasta `dados`.
 - Voz, câmera e tela vão criptografadas, direto entre vocês (padrão WebRTC). Nada é gravado.
+- No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas.
 
 ---
 
-## Sobre este repositório
-
-O `configuracao.json` (que tem a senha), a pasta `dados` (mensagens, fotos de perfil e figurinhas enviadas) e a pasta `node_modules` **não vão para o GitHub**: estão no `.gitignore`. Cada pessoa que baixar cria o próprio `configuracao.json` a partir do `configuracao.exemplo.json`.
+## Créditos
+- Ícones: [Lucide](https://lucide.dev) (licença ISC, em `public/vendor/lucide-LICENSE.txt`) e ícones próprios.
+- 3D do Bola Kart: [three.js](https://threejs.org) (licença MIT).
+- Músicas e efeitos sonoros: feitos pelo próprio Distopia, na hora, sem arquivos de áudio.

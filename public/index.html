@@ -7,17 +7,17 @@
   <link rel="icon" href="logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div id="bolhas" class="bolhas" aria-hidden="true"></div>
+<div id="fundo" class="fundo" aria-hidden="true"></div>
 
+<!-- ================= LOGIN ================= -->
 <div id="tela-login" class="login">
-  <div class="gosma-topo" aria-hidden="true"></div>
-  <form id="form-login" class="cartao">
-    <img src="logo.png" alt="" class="logo-grande">
-    <h1 class="titulo-gosma nome-servidor">Distopia Bolastica</h1>
+  <form id="form-login" class="cartao cartao-login">
+    <div class="logo-moldura"><img src="logo.png" alt="" class="logo-grande"></div>
+    <h1 class="titulo nome-servidor">Distopia Bolastica</h1>
     <p class="sub">Entre com seu apelido e a senha do grupo.</p>
     <label>Apelido
       <input id="in-nome" maxlength="32" required autocomplete="nickname">
@@ -25,11 +25,12 @@
     <label>Senha do grupo
       <input id="in-senha" type="password" required autocomplete="current-password">
     </label>
-    <button type="submit" class="primario">Entrar na gosma</button>
+    <button type="submit" class="primario"><svg class="ic"><use href="/icones.svg#i-log-in"/></svg> Entrar</button>
     <p id="erro-login" class="erro"></p>
   </form>
 </div>
 
+<!-- ================= APLICATIVO ================= -->
 <div id="app" class="app" hidden>
   <aside class="lateral">
     <header class="topo-servidor">
@@ -42,155 +43,256 @@
       <div class="secao">Canais de voz</div>
       <ul id="lista-voz"></ul>
     </nav>
+
     <div id="painel-musica" class="painel-musica" hidden>
       <button id="bt-musica-abrir" class="musica-topo" type="button">
-        <span>🎵 <b>Bot de música</b></span><span id="musica-seta">▾</span>
+        <span><svg class="ic"><use href="/icones.svg#i-music"/></svg> <b>Bot de música</b></span>
+        <svg class="ic seta" id="musica-seta"><use href="/icones.svg#i-chevron-down"/></svg>
       </button>
       <div id="musica-corpo" class="musica-corpo">
         <div class="musica-player">
           <div id="yt-player"></div>
-          <div id="musica-vazio" class="musica-vazio">Nada tocando.<br>Cole um link do YouTube abaixo 👇</div>
-          <button id="bt-musica-ativar" class="musica-ativar" type="button" hidden>🔊 Clique para ouvir</button>
+          <div id="musica-vazio" class="musica-vazio">Nada tocando.<br>Cole um link do YouTube abaixo.</div>
+          <button id="bt-musica-ativar" class="musica-ativar" type="button" hidden><svg class="ic"><use href="/icones.svg#i-volume-2"/></svg> Clique para ouvir</button>
         </div>
         <div id="musica-titulo" class="musica-titulo"></div>
         <div class="musica-controles">
-          <button id="bt-musica-play" type="button" title="Pausar / continuar para todos">⏸</button>
-          <button id="bt-musica-pular" type="button" title="Pular para a próxima">⏭</button>
-          <button id="bt-musica-mudo" type="button" title="Silenciar só para mim">🔊</button>
+          <button id="bt-musica-play" type="button" title="Pausar / continuar para todos"><svg class="ic"><use href="/icones.svg#i-pause"/></svg></button>
+          <button id="bt-musica-pular" type="button" title="Pular para a próxima"><svg class="ic"><use href="/icones.svg#i-skip-forward"/></svg></button>
+          <button id="bt-musica-mudo" type="button" title="Silenciar só para mim"><svg class="ic"><use href="/icones.svg#i-volume-2"/></svg></button>
           <input type="range" id="musica-volume" min="0" max="100" value="50" title="Volume (só para você)">
         </div>
         <form id="form-musica" class="form-musica">
           <input id="in-musica" placeholder="Link do YouTube..." autocomplete="off">
-          <button class="primario" title="Colocar na fila">＋</button>
+          <button class="primario" title="Colocar na fila"><svg class="ic"><use href="/icones.svg#i-plus"/></svg></button>
         </form>
         <ol id="musica-fila" class="musica-fila"></ol>
       </div>
     </div>
+
     <div id="painel-voz" class="painel-voz" hidden>
-      <div class="conectado">🟢 Voz conectada<br><small id="voz-nome"></small></div>
+      <div class="conectado">
+        <span class="sinal-voz"><svg class="ic"><use href="/icones.svg#i-audio-lines"/></svg></span>
+        <div class="conectado-textos"><b>Voz conectada</b><small id="voz-nome"></small></div>
+        <button id="bt-soundboard" class="bt-icone" type="button" title="Soundboard (sons para a call)"><svg class="ic"><use href="/icones.svg#i-drum"/></svg></button>
+      </div>
+      <div id="aviso-ptt" class="aviso-ptt" hidden><svg class="ic"><use href="/icones.svg#i-keyboard"/></svg> Segure <b id="tecla-ptt-nome">V</b> para falar</div>
       <div class="controles">
-        <button id="bt-mic" title="Ligar/desligar microfone">🎤</button>
-        <button id="bt-cam" title="Ligar/desligar câmera">📷</button>
-        <button id="bt-tela" title="Compartilhar tela">🖥️</button>
-        <button id="bt-reels" title="Modo Reels (Instagram / TikTok)">📱</button>
-        <button id="bt-jogos" title="Jogos">🎮</button>
-        <button id="bt-sair" class="perigo" title="Sair da sala de voz">📞</button>
+        <button id="bt-mic" title="Microfone"><svg class="ic"><use href="/icones.svg#i-mic"/></svg></button>
+        <button id="bt-surdo" title="Ensurdecer (não ouvir ninguém)"><svg class="ic"><use href="/icones.svg#i-headphones"/></svg></button>
+        <button id="bt-cam" title="Câmera"><svg class="ic"><use href="/icones.svg#i-video"/></svg></button>
+        <button id="bt-tela" title="Compartilhar tela"><svg class="ic"><use href="/icones.svg#i-monitor-up"/></svg></button>
+        <button id="bt-reels" title="Modo Reels (Instagram / TikTok)"><svg class="ic"><use href="/icones.svg#i-smartphone"/></svg></button>
+        <button id="bt-jogos" title="Jogos"><svg class="ic"><use href="/icones.svg#i-gamepad-2"/></svg></button>
+        <button id="bt-sair" class="perigo" title="Sair da sala de voz"><svg class="ic"><use href="/icones.svg#i-phone-off"/></svg></button>
       </div>
     </div>
+
     <footer class="eu">
-      <button id="bt-perfil" class="bt-perfil" title="Trocar foto de perfil">
-        <span id="eu-avatar" class="av av-32"></span>
-        <span id="eu-nome"></span>
+      <button id="bt-perfil" class="bt-perfil" title="Seu perfil e suas horas">
+        <span id="eu-avatar" class="av av-32 com-bolinha"></span>
+        <span class="eu-textos"><b id="eu-nome"></b><small id="eu-status">Online</small></span>
       </button>
-      <button id="bt-config" class="bt-icone" title="Escolher microfone e câmera">⚙️</button>
+      <button id="bt-config" class="bt-icone" title="Configurações"><svg class="ic"><use href="/icones.svg#i-settings"/></svg></button>
     </footer>
   </aside>
 
   <main class="principal">
     <section id="area-video" class="area-video" hidden>
       <div id="faixa-reels" class="faixa-reels" hidden>
+        <svg class="ic"><use href="/icones.svg#i-smartphone"/></svg>
         <span id="faixa-reels-texto"></span>
         <button id="bt-reels-sair" type="button" class="perigo-btn" hidden>Sair do Modo Reels</button>
       </div>
       <div id="area-jogo" class="area-jogo" hidden>
         <div class="jogo-topo">
-          <b id="jogo-titulo" class="titulo-gosma"></b>
+          <b id="jogo-titulo" class="titulo"></b>
           <span class="espaco"></span>
-          <button id="bt-jogo-cheia" type="button" title="Tela cheia">⛶ Tela cheia</button>
-          <button id="bt-jogo-min" type="button" title="Esconder o jogo e ver as câmeras">📷 Ver câmeras</button>
-          <button id="bt-jogo-fechar" type="button" class="perigo-btn" title="Fechar o jogo para todos">✕ Fechar jogo</button>
+          <div class="jogo-trilha" title="Trilha sonora (só para você)">
+            <button id="bt-trilha" type="button" class="bt-icone"><svg class="ic"><use href="/icones.svg#i-music"/></svg></button>
+            <input type="range" id="vol-trilha" min="0" max="100">
+          </div>
+          <button id="bt-mini-cams" type="button" title="Câmeras em miniatura"><svg class="ic"><use href="/icones.svg#i-camera"/></svg></button>
+          <button id="bt-jogo-cheia" type="button" title="Tela cheia"><svg class="ic"><use href="/icones.svg#i-maximize-2"/></svg> Tela cheia</button>
+          <button id="bt-jogo-min" type="button" title="Esconder o jogo e ver as câmeras"><svg class="ic"><use href="/icones.svg#i-video"/></svg> Ver câmeras</button>
+          <button id="bt-jogo-fechar" type="button" class="perigo-btn" title="Fechar o jogo para todos"><svg class="ic"><use href="/icones.svg#i-x"/></svg> Fechar jogo</button>
         </div>
         <div id="jogo-conteudo" class="jogo-conteudo"></div>
+        <div id="mini-cams" class="mini-cams" hidden>
+          <div class="mini-cams-alca" title="Arraste para mover"><svg class="ic"><use href="/icones.svg#i-grip"/></svg></div>
+          <div id="mini-cams-lista" class="mini-cams-lista"></div>
+        </div>
       </div>
-      <button id="bt-jogo-voltar" type="button" class="bt-jogo-voltar" hidden>🎮 Voltar para o jogo</button>
+      <button id="bt-jogo-voltar" type="button" class="bt-jogo-voltar" hidden><svg class="ic"><use href="/icones.svg#i-gamepad-2"/></svg> Voltar para o jogo</button>
       <div id="grade" class="grade" title="Clique duas vezes num vídeo para ver em tela cheia"></div>
     </section>
-    <section class="chat">
+
+    <section class="chat" id="chat">
       <header class="topo-chat">
-        <span class="cerquilha">#</span> <span id="chat-nome"></span>
-        <button id="bt-renomear-chat" class="bt-icone" title="Renomear este canal">✏️</button>
-        <button id="bt-recolher" class="bt-recolher" type="button" hidden>Diminuir chat ▼</button>
+        <svg class="ic cerquilha"><use href="/icones.svg#i-hash"/></svg>
+        <span id="chat-nome"></span>
+        <button id="bt-renomear-chat" class="bt-icone" title="Renomear este canal"><svg class="ic"><use href="/icones.svg#i-pencil"/></svg></button>
+        <span class="espaco"></span>
+        <button id="bt-recolher" class="bt-recolher" type="button" hidden></button>
       </header>
       <div id="mensagens" class="mensagens"></div>
+      <div id="digitando" class="digitando"></div>
       <form id="form-msg" class="form-msg">
+        <div id="respondendo" class="respondendo" hidden>
+          <svg class="ic"><use href="/icones.svg#i-reply"/></svg>
+          <span>Respondendo a <b id="resp-nome"></b> <i id="resp-trecho"></i></span>
+          <button type="button" id="bt-cancelar-resp" class="bt-icone" title="Cancelar resposta"><svg class="ic"><use href="/icones.svg#i-x"/></svg></button>
+        </div>
         <div id="painel-figs" class="painel-figs" hidden>
           <div class="painel-figs-topo">
-            <b class="titulo-gosma">Figurinhas</b>
+            <b class="titulo">Figurinhas</b>
             <span class="sub">Clique para enviar</span>
           </div>
           <div id="grade-figs" class="grade-figs"></div>
         </div>
-        <input id="in-msg" maxlength="2000" placeholder="Solte sua gosma aqui..." autocomplete="off">
-        <button type="button" id="bt-figurinhas" class="bt-figurinhas" title="Figurinhas">😜</button>
+        <div class="caixa-msg">
+          <button type="button" id="bt-anexo" class="bt-icone" title="Enviar imagem (ou cole com Ctrl+V)"><svg class="ic"><use href="/icones.svg#i-image-plus"/></svg></button>
+          <input id="in-msg" maxlength="2000" placeholder="Mande uma mensagem..." autocomplete="off">
+          <button type="button" id="bt-figurinhas" class="bt-icone" title="Figurinhas"><svg class="ic"><use href="/icones.svg#i-sticker"/></svg></button>
+          <button type="submit" class="bt-icone bt-enviar" title="Enviar"><svg class="ic"><use href="/icones.svg#i-send"/></svg></button>
+        </div>
         <input type="file" id="in-fig" accept="image/*" hidden>
+        <input type="file" id="in-anexo" accept="image/*" hidden>
       </form>
+      <div id="soltar-imagem" class="soltar-imagem" hidden><svg class="ic"><use href="/icones.svg#i-image-plus"/></svg> Solte a imagem para enviar</div>
     </section>
   </main>
 
   <aside class="membros">
+    <div id="bloco-call" hidden>
+      <div class="secao">Em call — <span id="qtd-call">0</span></div>
+      <ul id="lista-call" class="lista-pessoas"></ul>
+    </div>
     <div class="secao">Online — <span id="qtd-online">0</span></div>
-    <ul id="lista-membros"></ul>
+    <ul id="lista-membros" class="lista-pessoas"></ul>
   </aside>
 </div>
 
+<!-- Soundboard -->
+<div id="painel-soundboard" class="painel-soundboard" hidden>
+  <div class="painel-titulo"><b class="titulo">Soundboard</b><span class="sub">Todo mundo da call ouve</span></div>
+  <div id="grade-soundboard" class="grade-soundboard"></div>
+</div>
+
+<!-- Cartão de uma pessoa -->
+<div id="cartao-usuario" class="cartao-usuario" hidden></div>
+
+<!-- Visualizador de imagens -->
+<div id="visualizador" class="visualizador" hidden><img id="visualizador-img" alt=""></div>
+
+<!-- ================= JANELAS ================= -->
 <dialog id="dlg-config">
-  <form method="dialog" class="cartao">
-    <h2 class="titulo-gosma">Áudio e vídeo</h2>
-    <label>Microfone <select id="sel-mic"></select></label>
-    <label>Câmera <select id="sel-cam"></select></label>
-    <label class="linha"><input type="checkbox" id="chk-sons"> Sons de pum ao entrar e sair da call</label>
-    <p class="sub">Se os nomes não aparecerem, entre numa sala de voz uma vez e permita o acesso.</p>
+  <form method="dialog" class="cartao cartao-largo">
+    <h2 class="titulo"><svg class="ic"><use href="/icones.svg#i-settings"/></svg> Configurações</h2>
+    <div class="config-grade">
+      <section>
+        <h3>Áudio e vídeo</h3>
+        <label>Microfone <select id="sel-mic"></select></label>
+        <label>Câmera <select id="sel-cam"></select></label>
+        <label>Qualidade da transmissão de tela
+          <select id="sel-qualidade">
+            <option value="720-30">720p · 30 quadros</option>
+            <option value="1080-30">1080p · 30 quadros</option>
+            <option value="1080-60">1080p · 60 quadros (internet boa)</option>
+          </select>
+        </label>
+        <label class="linha"><input type="checkbox" id="chk-ptt"> Aperte para falar</label>
+        <div class="linha-ptt">Tecla: <button type="button" id="bt-tecla-ptt" class="secundario mini">V</button><small>(só funciona com esta aba aberta na frente)</small></div>
+      </section>
+      <section>
+        <h3>Sons</h3>
+        <label class="linha"><input type="checkbox" id="chk-sons"> Pum quando alguém entra ou sai da call</label>
+        <label class="linha"><input type="checkbox" id="chk-som-msg"> Som de mensagem nova</label>
+        <label>Volume dos efeitos <input type="range" id="vol-efeitos" min="0" max="100"></label>
+        <label>Volume das trilhas dos jogos <input type="range" id="vol-trilha-config" min="0" max="100"></label>
+        <h3>Notificações</h3>
+        <label class="linha"><input type="checkbox" id="chk-notificar"> Avisar quando me mencionarem (@seunome)</label>
+      </section>
+    </div>
+    <p class="sub">Se os nomes do microfone e da câmera não aparecerem, entre numa sala de voz uma vez e permita o acesso.</p>
     <button class="primario">Fechar</button>
+  </form>
+</dialog>
+
+<dialog id="dlg-perfil">
+  <form method="dialog" class="cartao cartao-largo">
+    <div class="abas">
+      <button type="button" class="aba ativa" data-aba="perfil"><svg class="ic"><use href="/icones.svg#i-user"/></svg> Meu perfil</button>
+      <button type="button" class="aba" data-aba="ranking"><svg class="ic"><use href="/icones.svg#i-trophy"/></svg> Ranking da galera</button>
+    </div>
+    <div class="aba-conteudo" data-aba="perfil">
+      <div class="perfil-topo">
+        <div id="perfil-preview" class="av av-120"></div>
+        <div class="perfil-info">
+          <h2 class="titulo" id="perfil-nome"></h2>
+          <p class="sub" id="perfil-desde"></p>
+          <div class="perfil-botoes">
+            <button type="button" id="bt-escolher-foto" class="primario mini"><svg class="ic"><use href="/icones.svg#i-camera"/></svg> Escolher foto</button>
+            <button type="button" id="bt-remover-foto" class="secundario mini"><svg class="ic"><use href="/icones.svg#i-trash-2"/></svg> Remover</button>
+          </div>
+        </div>
+      </div>
+      <div id="perfil-estat" class="estat-grade"></div>
+    </div>
+    <div class="aba-conteudo" data-aba="ranking" hidden>
+      <div class="ranking-opcoes">
+        <button type="button" class="chip ativa" data-ordem="call">Horas em call</button>
+        <button type="button" class="chip" data-ordem="jogando">Horas jogando</button>
+        <button type="button" class="chip" data-ordem="vitorias">Vitórias</button>
+        <button type="button" class="chip" data-ordem="mensagens">Mensagens</button>
+      </div>
+      <ol id="lista-ranking" class="lista-ranking"></ol>
+    </div>
+    <input type="file" id="in-foto" accept="image/*" hidden>
+    <button class="secundario">Fechar</button>
   </form>
 </dialog>
 
 <dialog id="dlg-reels">
   <form method="dialog" class="cartao">
-    <h2 class="titulo-gosma">📱 Modo Reels</h2>
+    <h2 class="titulo"><svg class="ic"><use href="/icones.svg#i-smartphone"/></svg> Modo Reels</h2>
     <p class="passo"><b>1.</b> Escolha o app. Ele abre numa aba nova: entre na sua conta lá e deixe nos Reels / Para Você.</p>
     <div class="reels-opcoes">
-      <button type="button" class="opcao-reels" data-plat="instagram">📸<br>Instagram</button>
-      <button type="button" class="opcao-reels" data-plat="tiktok">🎵<br>TikTok</button>
+      <button type="button" class="opcao-reels" data-plat="instagram"><svg class="ic"><use href="/icones.svg#i-camera"/></svg>Instagram</button>
+      <button type="button" class="opcao-reels" data-plat="tiktok"><svg class="ic"><use href="/icones.svg#i-music"/></svg>TikTok</button>
     </div>
     <p class="passo"><b>2.</b> Volte para esta aba e clique em <b>Começar</b>. Na janela do navegador, escolha a <b>guia do <span class="nome-plat">app</span></b> e deixe marcado <b>"Compartilhar áudio da guia"</b>.</p>
-    <button type="button" id="bt-reels-comecar" class="primario" disabled>▶ Começar transmissão</button>
+    <button type="button" id="bt-reels-comecar" class="primario" disabled><svg class="ic"><use href="/icones.svg#i-circle-play"/></svg> Começar transmissão</button>
     <button class="secundario">Cancelar</button>
   </form>
 </dialog>
 
 <dialog id="dlg-jogos">
   <form method="dialog" class="cartao cartao-largo">
-    <h2 class="titulo-gosma">🎮 Jogos da call</h2>
+    <h2 class="titulo"><svg class="ic"><use href="/icones.svg#i-gamepad-2"/></svg> Jogos da call</h2>
     <p class="sub">O jogo abre para todo mundo que está na sala de voz.</p>
     <div class="lista-jogos">
-      <button type="button" class="cartao-jogo" data-jogo="palavras">
-        <span class="icone-jogo">🕵️</span><b>Bola Detetive</b>
-        <small>Dois times de detetives: o chefe dá uma dica de uma palavra e os investigadores acham as provas. Coringas dão chute extra, e cuidado com a Bomba de Gosma! Com tempo em cada vez.</small>
+      <button type="button" class="cartao-jogo jogo-detetive" data-jogo="palavras">
+        <span class="icone-jogo"><svg class="ic"><use href="/icones.svg#i-detetive"/></svg></span><b>Bola Detetive</b>
+        <small>Dois times de detetives: o chefe dá uma dica de uma palavra e os investigadores acham as provas. Coringas dão chute extra; cuidado com a Bomba de Gosma.</small>
         <em>4+ jogadores</em>
       </button>
-      <button type="button" class="cartao-jogo" data-jogo="bola">
-        <span class="icone-jogo">⚽</span><b>Fut dos Bola</b>
-        <small>Futebol por turnos com física. Todo mundo mira ao mesmo tempo e depois a jogada acontece. 3 gols vence.</small>
+      <button type="button" class="cartao-jogo jogo-fut" data-jogo="bola">
+        <span class="icone-jogo"><svg class="ic"><use href="/icones.svg#i-bola"/></svg></span><b>Fut dos Bola</b>
+        <small>Futebol por turnos com física. Todo mundo mira ao mesmo tempo, com super chute e muralha. Replay de todo gol.</small>
         <em>2+ jogadores</em>
       </button>
-      <button type="button" class="cartao-jogo" data-jogo="kart">
-        <span class="icone-jogo">🏎️</span><b>Bola Kart</b>
-        <small>Corrida 3D de 3 voltas com turbo, itens e poças de gosma para atrapalhar os amigos.</small>
+      <button type="button" class="cartao-jogo jogo-kart" data-jogo="kart">
+        <span class="icone-jogo"><svg class="ic"><use href="/icones.svg#i-kart"/></svg></span><b>Bola Kart</b>
+        <small>Corrida 3D com 3 pistas, drift com turbo, 6 itens diferentes e bots para completar a largada.</small>
         <em>1 a 8 pilotos</em>
       </button>
+      <button type="button" class="cartao-jogo jogo-truco" data-jogo="truco">
+        <span class="icone-jogo"><svg class="ic"><use href="/icones.svg#i-cuia"/></svg></span><b>Truco Gaúcho</b>
+        <small>Baralho espanhol, truco, envido e flor. Mano a mano, de dupla ou de trio, com sinais secretos para o parceiro.</small>
+        <em>1x1 · 2x2 · 3x3</em>
+      </button>
     </div>
-    <button class="secundario">Fechar</button>
-  </form>
-</dialog>
-
-<dialog id="dlg-perfil">
-  <form method="dialog" class="cartao">
-    <h2 class="titulo-gosma">Seu perfil</h2>
-    <div id="perfil-preview" class="av av-120 centro"></div>
-    <p class="sub" id="perfil-nome"></p>
-    <input type="file" id="in-foto" accept="image/*" hidden>
-    <button type="button" id="bt-escolher-foto" class="primario">Escolher foto</button>
-    <button type="button" id="bt-remover-foto" class="secundario">Remover foto</button>
     <button class="secundario">Fechar</button>
   </form>
 </dialog>
@@ -200,10 +302,17 @@
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="https://www.youtube.com/iframe_api" async></script>
+<script src="icones.js"></script>
+<script src="sons.js"></script>
 <script src="app.js"></script>
+<script src="voz.js"></script>
+<script src="musica.js"></script>
 <script src="jogos/jogos.js"></script>
+<script src="jogos/pistas.js"></script>
+<script src="jogos/cartas.js"></script>
 <script src="jogos/detetive.js"></script>
 <script src="jogos/fut.js"></script>
 <script src="jogos/kart.js"></script>
+<script src="jogos/truco.js"></script>
 </body>
 </html>

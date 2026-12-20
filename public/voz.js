@@ -1,0 +1,892 @@
+'use strict';
+// Voz, câmera, tela, Modo Reels e soundboard. As conexões de áudio/vídeo vão direto
+// entre os navegadores (WebRTC); o servidor só repassa as mensagens de conexão.
+
+let micStream = null;
+let camStream = null;
+let telaStream = null;
+let mudo = false;
+let surdo = false;
+let mudoAntesDeSurdo = false;
+let pttApertado = false;
+let salaParaVoltar = null;
+let reelsAtual = { dono: null };   // quem está no Modo Reels na minha sala
+let meuReels = false;              // a minha transmissão de tela é o Modo Reels?
+let plataformaEscolhida = null;
+let membrosVozAntes = { sala: null, ids: new Set() };
+const pares = new Map(); // id -> { pc, polite, fazendoOferta, ignorarOferta, envios, streams }
+
+const temMidia = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const temTela = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+
+function registrarVoz(s) {
+  s.on('pares', (ids) => ids.forEach((id) => criarPar(id)));
+  s.on('par-saiu', (id) => fecharPar(id));
+  s.on('sinal', receberSinal);
+  s.on('reels', (r) => {
+    if (r.canal !== canalVoz) return;
+    reelsAtual = r;
+    if (meuReels && r.dono !== eu) encerrarReelsLocal();
+    atualizarPainel();
+    desenharVideos();
+  });
+  s.on('soundboard', ({ som, nome }) => {
+    if (surdo || !Som.soundboard[som]) return;
+    Som.tocarSoundboard(som);
+    aviso({ texto: `${nome} tocou "${Som.soundboard[som].nome}"`, icone: Som.soundboard[som].icone, dur: 2500 });
+  });
+}
+
+// Quando a conexão cai, guarda a sala para voltar sozinho
+function quedaDeConexao() {
+  if (!canalVoz) return;
+  salaParaVoltar = canalVoz;
+  sairVoz(false);
+  aviso({ texto: 'A conexão caiu. Vou te colocar de volta na call quando voltar.', icone: 'radio' });
+}
+function reconectarVoz() {
+  if (!salaParaVoltar) return;
+  const sala = salaParaVoltar;
+  salaParaVoltar = null;
+  if (info && info.canaisVoz.some((c) => c.id === sala)) {
+    entrarVoz(sala);
+    aviso({ texto: 'Voltei você para a call.', icone: 'audio-lines' });
+  }
+}
+
+// ================= Restrições de mídia =================
+function restricoesMic() {
+  const id = guardar.get('mic');
+  return { deviceId: id ? { ideal: id } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+}
+function restricoesCam() {
+  const id = guardar.get('cam');
+  return { deviceId: id ? { ideal: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+}
+function qualidadeTela() {
+  const [h, fps] = (guardar.get('qualidade-tela') || '1080-30').split('-').map(Number);
+  return { height: { ideal: h }, frameRate: { ideal: fps, max: fps } };
+}
+
+// ================= Microfone (mudo, surdo, aperte-para-falar) =================
+const pttLigado = () => guardar.get('ptt') === 'sim';
+const teclaPtt = () => guardar.get('ptt-tecla') || 'KeyV';
+function micAtivo() {
+  return !mudo && !surdo && (!pttLigado() || pttApertado);
+}
+function aplicarMic() {
+  micStream?.getAudioTracks().forEach((t) => (t.enabled = micAtivo()));
+}
+
+async function entrarVoz(id) {
+  if (canalVoz === id) return;
+  if (!temMidia) {
+    aviso({ texto: 'Voz, câmera e tela só funcionam por um endereço https:// ou em localhost.', icone: 'lock' });
+    return;
+  }
+  if (canalVoz) sairVoz();
+  canalVoz = id;
+  atualizarPainel();
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() });
+    aplicarMic();
+  } catch (e) {
+    micStream = null;
+    aviso({ texto: 'Não consegui usar o microfone, você vai entrar só ouvindo.', icone: 'mic-off' });
+  }
+  if (canalVoz !== id) { // trocou de sala enquanto esperava
+    micStream?.getTracks().forEach((t) => t.stop());
+    micStream = null;
+    return;
+  }
+  Som.contexto();
+  if (window.musicaSaiuDaSala) musicaSaiuDaSala();
+  socket.emit('entrar-voz', id);
+  enviarEstado();
+  if (window.sincronizarMusica) sincronizarMusica();
+  tocarPum('entrada');
+  if (micStream) monitorarFala(eu, micStream);
+  atualizarPainel();
+  desenharCanais();
+  desenharVideos();
+  atualizarStatusEu();
+}
+
+function sairVoz(avisarServidor = true) {
+  if (!canalVoz) return;
+  if (avisarServidor && socket && socket.connected) socket.emit('sair-voz');
+  if (avisarServidor) tocarPum('saida');
+  for (const id of [...pares.keys()]) fecharPar(id);
+  for (const s of [micStream, camStream, telaStream]) s?.getTracks().forEach((t) => t.stop());
+  micStream = camStream = telaStream = null;
+  canalVoz = null;
+  if (window.musicaSaiuDaSala) musicaSaiuDaSala();
+  if (window.fecharJogoLocal) fecharJogoLocal();
+  meuReels = false;
+  reelsAtual = { dono: null };
+  if (window.sincronizarMusica) sincronizarMusica();
+  pararAnalisadores();
+  $('#painel-soundboard').hidden = true;
+  atualizarPainel();
+  desenharCanais();
+  desenharVideos();
+  atualizarStatusEu();
+}
+
+function enviarEstado() {
+  if (!canalVoz || !socket) return;
+  socket.emit('estado', {
+    mudo: mudo || surdo,
+    surdo,
+    camId: camStream ? camStream.id : null,
+    telaId: telaStream ? telaStream.id : null,
+  });
+}
+
+function alternarMic() {
+  if (surdo) return alternarSurdo(); // desligar o surdo devolve o microfone
+  mudo = !mudo;
+  aplicarMic();
+  Som.tocar(mudo ? 'clique' : 'pop');
+  enviarEstado();
+  atualizarPainel();
+}
+
+function alternarSurdo() {
+  surdo = !surdo;
+  if (surdo) { mudoAntesDeSurdo = mudo; mudo = true; } else { mudo = mudoAntesDeSurdo; }
+  Som.surdo = surdo;
+  aplicarMic();
+  aplicarVolumesUsuarios();
+  if (window.aplicarVolumeMusica) aplicarVolumeMusica();
+  enviarEstado();
+  atualizarPainel();
+  desenharVideos();
+}
+
+// ---------- Aperte para falar ----------
+function ehDigitacao(alvo) {
+  return alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.tagName === 'SELECT' || alvo.isContentEditable);
+}
+window.addEventListener('keydown', (e) => {
+  if (!pttLigado() || e.code !== teclaPtt() || ehDigitacao(e.target) || pttApertado) return;
+  pttApertado = true;
+  aplicarMic();
+  atualizarPainel();
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code !== teclaPtt() || !pttApertado) return;
+  pttApertado = false;
+  aplicarMic();
+  atualizarPainel();
+});
+window.addEventListener('blur', () => { if (pttApertado) { pttApertado = false; aplicarMic(); atualizarPainel(); } });
+
+// ================= Câmera e tela =================
+async function alternarCam() {
+  if (camStream) {
+    camStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
+    camStream = null;
+  } else {
+    let s;
+    try {
+      s = await navigator.mediaDevices.getUserMedia({ video: restricoesCam() });
+    } catch (e) {
+      aviso({ texto: 'Não consegui ligar a câmera (' + e.name + ').', icone: 'video-off' });
+      return;
+    }
+    if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
+    camStream = s;
+    camStream.getTracks().forEach((t) => enviarParaTodos(t, camStream));
+  }
+  enviarEstado();
+  atualizarPainel();
+  desenharVideos();
+}
+
+async function alternarTela() {
+  if (telaStream) return pararTela();
+  if (!temTela) {
+    aviso({ texto: 'Este navegador não consegue compartilhar a tela. Use Chrome, Edge ou Firefox no computador.', icone: 'monitor-off' });
+    return;
+  }
+  let s;
+  try {
+    s = await navigator.mediaDevices.getDisplayMedia({
+      video: qualidadeTela(),
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, restrictOwnAudio: true },
+      systemAudio: 'include',
+    });
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') aviso({ texto: 'Não consegui compartilhar a tela (' + e.name + ').', icone: 'monitor-off' });
+    return;
+  }
+  if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
+  telaStream = s;
+  const video = telaStream.getVideoTracks()[0];
+  if (!telaStream.getAudioTracks().length) avisarSemSom(video);
+  if (video) {
+    video.contentHint = 'motion'; // prioriza fluidez (jogos)
+    video.addEventListener('ended', pararTela); // botão "parar" do navegador
+  }
+  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
+  enviarEstado();
+  atualizarPainel();
+  desenharVideos();
+}
+
+// Explica por que a tela foi compartilhada sem som e o que escolher da próxima vez
+function avisarSemSom(video) {
+  const tipo = video && video.getSettings ? video.getSettings().displaySurface : '';
+  const texto = tipo === 'window'
+    ? 'Janela não manda som. Para ter som: pare e compartilhe a TELA INTEIRA marcando "Compartilhar áudio do sistema".'
+    : tipo === 'browser'
+      ? 'Sem som: pare e compartilhe de novo marcando "Compartilhar áudio da guia".'
+      : 'Sem som: pare e compartilhe de novo marcando a opção de compartilhar áudio.';
+  aviso({ texto, icone: 'volume-x', dur: 12000 });
+}
+
+function pararTela() {
+  if (!telaStream) return;
+  telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
+  telaStream = null;
+  if (meuReels) {
+    meuReels = false;
+    if (socket && socket.connected) socket.emit('reels-parar');
+  }
+  enviarEstado();
+  atualizarPainel();
+  desenharVideos();
+}
+
+// ================= Painel de voz =================
+function atualizarPainel() {
+  aplicarRecolher();
+  $('#painel-voz').hidden = !canalVoz;
+  if (!canalVoz || !info) return;
+  $('#voz-nome').textContent = info.canaisVoz.find((c) => c.id === canalVoz)?.nome || '';
+  const mic = $('#bt-mic');
+  const micDesligado = mudo || surdo;
+  trocarIcone(mic, micDesligado ? 'mic-off' : 'mic');
+  mic.className = micDesligado ? 'desligado' : pttLigado() && pttApertado ? 'ligado' : '';
+  mic.title = micDesligado ? 'Ligar microfone' : 'Desligar microfone';
+  const bs = $('#bt-surdo');
+  trocarIcone(bs, surdo ? 'headphone-off' : 'headphones');
+  bs.className = surdo ? 'desligado' : '';
+  bs.title = surdo ? 'Voltar a ouvir' : 'Ensurdecer (não ouvir ninguém)';
+  const cam = $('#bt-cam');
+  trocarIcone(cam, camStream ? 'video' : 'video-off');
+  cam.className = camStream ? 'ligado' : '';
+  $('#bt-tela').className = (telaStream && !meuReels ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
+  const btReels = $('#bt-reels');
+  const outroNoReels = reelsAtual.dono && reelsAtual.dono !== eu;
+  btReels.className = (meuReels ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
+  btReels.disabled = !!outroNoReels;
+  btReels.title = outroNoReels ? `${reelsAtual.nome} está no Modo Reels` : meuReels ? 'Sair do Modo Reels' : 'Modo Reels (Instagram / TikTok)';
+  const faixa = $('#faixa-reels');
+  faixa.hidden = !reelsAtual.dono;
+  if (reelsAtual.dono) {
+    $('#faixa-reels-texto').textContent = reelsAtual.dono === eu
+      ? `Você está transmitindo o ${reelsAtual.plataforma} para a sala`
+      : `${reelsAtual.nome} está no Modo Reels (${reelsAtual.plataforma})`;
+    $('#bt-reels-sair').hidden = reelsAtual.dono !== eu;
+  }
+  const ptt = pttLigado() && !mudo && !surdo;
+  $('#aviso-ptt').hidden = !ptt;
+  $('#aviso-ptt').classList.toggle('falando', pttApertado);
+  $('#tecla-ptt-nome').textContent = nomeTecla(teclaPtt());
+}
+
+$('#bt-mic').onclick = alternarMic;
+$('#bt-surdo').onclick = alternarSurdo;
+$('#bt-cam').onclick = alternarCam;
+$('#bt-tela').onclick = () => { if (meuReels) return aviso({ texto: 'Saia do Modo Reels antes de compartilhar a tela.', icone: 'smartphone' }); alternarTela(); };
+$('#bt-sair').onclick = () => sairVoz();
+
+// ================= Modo Reels =================
+const URL_REELS = { instagram: 'https://www.instagram.com/reels/', tiktok: 'https://www.tiktok.com/foryou' };
+
+$('#bt-reels').onclick = () => {
+  if (meuReels) return pararTela();
+  if (!temTela) return aviso({ texto: 'O Modo Reels só funciona no Chrome ou Edge do computador.', icone: 'smartphone' });
+  if (reelsAtual.dono && reelsAtual.dono !== eu) return aviso({ texto: `${reelsAtual.nome} já está no Modo Reels.`, icone: 'smartphone' });
+  plataformaEscolhida = null;
+  document.querySelectorAll('.opcao-reels').forEach((b) => b.classList.remove('escolhida'));
+  $('#bt-reels-comecar').disabled = true;
+  document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = 'app'));
+  $('#dlg-reels').showModal();
+};
+document.querySelectorAll('.opcao-reels').forEach((b) => {
+  b.onclick = () => {
+    plataformaEscolhida = b.dataset.plat;
+    document.querySelectorAll('.opcao-reels').forEach((x) => x.classList.toggle('escolhida', x === b));
+    document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = plataformaEscolhida === 'tiktok' ? 'TikTok' : 'Instagram'));
+    $('#bt-reels-comecar').disabled = false;
+    window.open(URL_REELS[plataformaEscolhida], '_blank');
+  };
+});
+
+$('#bt-reels-comecar').onclick = async () => {
+  if (!plataformaEscolhida || !canalVoz) return;
+  let s;
+  try {
+    s = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser', ...qualidadeTela() },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+      preferCurrentTab: false,
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'include',
+      systemAudio: 'exclude',
+    });
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') aviso({ texto: 'Não consegui começar a transmissão (' + e.name + ').', icone: 'monitor-off' });
+    return;
+  }
+  // garante a vaga (só uma pessoa por sala)
+  const resposta = await new Promise((ok) =>
+    socket.timeout(5000).emit('reels-iniciar', plataformaEscolhida, (err, r) => ok(err ? { ok: false, motivo: 'O servidor não respondeu.' } : r)));
+  if (!resposta.ok || !canalVoz) {
+    s.getTracks().forEach((t) => t.stop());
+    aviso({ texto: resposta.motivo || 'Não deu para entrar no Modo Reels.', icone: 'smartphone' });
+    return;
+  }
+  if (!s.getAudioTracks().length) avisarSemSom(s.getVideoTracks()[0]);
+  $('#dlg-reels').close();
+  if (telaStream) pararTela();
+  meuReels = true;
+  telaStream = s;
+  const video = telaStream.getVideoTracks()[0];
+  if (video) {
+    video.contentHint = 'motion';
+    video.addEventListener('ended', pararTela);
+  }
+  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
+  enviarEstado();
+  atualizarPainel();
+  desenharVideos();
+};
+$('#bt-reels-sair').onclick = () => pararTela();
+
+// o servidor tirou a minha vaga (ex.: reconexão): para a transmissão
+function encerrarReelsLocal() {
+  if (!meuReels) return;
+  meuReels = false;
+  if (telaStream) {
+    telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
+    telaStream = null;
+    enviarEstado();
+  }
+}
+
+// ================= Conexões WebRTC (uma por amigo) =================
+function criarPar(id) {
+  if (pares.has(id)) return pares.get(id);
+  const pc = new RTCPeerConnection({ iceServers });
+  const par = { id, pc, polite: eu < id, fazendoOferta: false, ignorarOferta: false, envios: new Map(), streams: new Map() };
+  pares.set(id, par);
+
+  pc.onicecandidate = ({ candidate }) => {
+    if (candidate) socket.emit('sinal', { para: id, dados: { candidate } });
+  };
+  pc.onnegotiationneeded = async () => {
+    try {
+      par.fazendoOferta = true;
+      await pc.setLocalDescription();
+      socket.emit('sinal', { para: id, dados: { description: pc.localDescription } });
+    } catch (e) {
+      console.error(e);
+    } finally {
+      par.fazendoOferta = false;
+    }
+  };
+  pc.ontrack = ({ track, streams }) => {
+    const s = streams[0] || new MediaStream([track]);
+    par.streams.set(s.id, s);
+    s.onremovetrack = () => {
+      if (!s.getTracks().length) par.streams.delete(s.id);
+      desenharVideos();
+    };
+    track.onunmute = desenharVideos;
+    desenharVideos();
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'failed') {
+      pc.restartIce();
+      const u = usuarios.find((x) => x.id === id);
+      aviso({ texto: `Não consegui conectar direto com ${u ? u.nome : 'um amigo'}. Veja "TURN" no LEIA-ME.`, icone: 'triangle-alert' });
+    }
+  };
+
+  if (micStream) micStream.getTracks().forEach((t) => enviarTrack(par, t, micStream));
+  else pc.addTransceiver('audio', { direction: 'recvonly' });
+  if (camStream) camStream.getTracks().forEach((t) => enviarTrack(par, t, camStream));
+  if (telaStream) telaStream.getTracks().forEach((t) => enviarTrack(par, t, telaStream));
+  return par;
+}
+
+async function receberSinal({ de, dados }) {
+  if (!canalVoz) return;
+  const par = pares.get(de) || criarPar(de);
+  const { pc } = par;
+  try {
+    if (dados.description) {
+      const d = dados.description;
+      const colisao = d.type === 'offer' && (par.fazendoOferta || pc.signalingState !== 'stable');
+      par.ignorarOferta = !par.polite && colisao;
+      if (par.ignorarOferta) return;
+      await pc.setRemoteDescription(d);
+      if (d.type === 'offer') {
+        await pc.setLocalDescription();
+        socket.emit('sinal', { para: de, dados: { description: pc.localDescription } });
+      }
+    } else if (dados.candidate) {
+      try {
+        await pc.addIceCandidate(dados.candidate);
+      } catch (e) {
+        if (!par.ignorarOferta) throw e;
+      }
+    }
+  } catch (e) {
+    console.error('Erro de sinalização', e);
+  }
+}
+
+function enviarTrack(par, track, stream) {
+  par.envios.set(track, par.pc.addTrack(track, stream));
+}
+function enviarParaTodos(track, stream) {
+  for (const par of pares.values()) enviarTrack(par, track, stream);
+}
+function pararDeEnviar(track) {
+  for (const par of pares.values()) {
+    const sender = par.envios.get(track);
+    if (sender) {
+      try { par.pc.removeTrack(sender); } catch { /* conexão já fechada */ }
+      par.envios.delete(track);
+    }
+  }
+}
+function trocarTrack(stream, velho, novo) {
+  for (const par of pares.values()) {
+    const sender = par.envios.get(velho);
+    if (sender) {
+      sender.replaceTrack(novo);
+      par.envios.delete(velho);
+      par.envios.set(novo, sender);
+    }
+  }
+  stream.removeTrack(velho);
+  stream.addTrack(novo);
+  velho.stop();
+}
+
+function fecharPar(id) {
+  const par = pares.get(id);
+  if (!par) return;
+  par.pc.close();
+  pares.delete(id);
+  for (const [sid, a] of analisadores) {
+    if (a.idUsuario === id) { try { a.src.disconnect(); } catch { /* ok */ } analisadores.delete(sid); }
+  }
+  desenharVideos();
+}
+
+// ================= Desenho dos vídeos =================
+const tiles = new Map(); // chave -> elemento
+
+function obter(chave, criar) {
+  let el = tiles.get(chave);
+  if (!el) { el = criar(); tiles.set(chave, el); }
+  return el;
+}
+
+function novoTile(tipo) {
+  const d = document.createElement('div');
+  d.className = 'tile ' + tipo;
+  d.innerHTML = '<video autoplay playsinline></video><div class="avatar"></div><div class="rotulo"></div><div class="carregando" hidden>Conectando…</div>';
+  const v = d.querySelector('video');
+  if (tipo === 'tela') {
+    // volume da transmissão: vale só para quem está assistindo
+    const vol = document.createElement('div');
+    vol.className = 'vol-tela';
+    vol.hidden = true;
+    const bt = botaoIcone('volume-2', '', '', 'Silenciar a transmissão só para você');
+    const faixa = document.createElement('input');
+    faixa.type = 'range';
+    faixa.min = 0;
+    faixa.max = 100;
+    faixa.title = 'Volume da transmissão (só para você)';
+    vol.append(bt, faixa);
+    vol.addEventListener('dblclick', (ev) => ev.stopPropagation());
+    vol.addEventListener('click', (ev) => ev.stopPropagation());
+    bt.onclick = () => {
+      const k = 'vol-tela-mudo:' + d.dataset.nome;
+      guardar.set(k, guardar.get(k) === 'sim' ? 'nao' : 'sim');
+      aplicarVolumeTela(d);
+    };
+    faixa.oninput = (ev) => {
+      guardar.set('vol-tela:' + d.dataset.nome, ev.target.value);
+      if (Number(ev.target.value) > 0) guardar.set('vol-tela-mudo:' + d.dataset.nome, 'nao');
+      aplicarVolumeTela(d);
+    };
+    d.append(vol);
+  } else {
+    d.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      if (d.dataset.nome) abrirCartao(d.dataset.nome, d);
+    });
+  }
+  d.addEventListener('dblclick', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else d.requestFullscreen?.();
+  });
+  d.addEventListener('click', () => v.paused && v.srcObject && v.play().catch(() => {}));
+  $('#grade').append(d);
+  return d;
+}
+
+function aplicarVolumeTela(t) {
+  const v = t.querySelector('video');
+  const nome = t.dataset.nome;
+  const salvo = guardar.get('vol-tela:' + nome);
+  const volume = salvo === null ? 100 : Number(salvo);
+  const calado = guardar.get('vol-tela-mudo:' + nome) === 'sim' || volume === 0;
+  v.volume = Math.max(0, Math.min(1, volume / 100));
+  v.muted = calado || surdo;
+  const caixa = t.querySelector('.vol-tela');
+  caixa.querySelector('input').value = volume;
+  trocarIcone(caixa.querySelector('button'), calado ? 'volume-x' : volume < 40 ? 'volume-1' : 'volume-2');
+}
+
+function atualizarTile(t, o) {
+  const v = t.querySelector('video');
+  const temVideo = !!(o.stream && o.stream.getVideoTracks().length);
+  const alvo = temVideo ? o.stream : null;
+  t.dataset.nome = o.nome;
+  t.dataset.id = o.id || '';
+  const caixaVol = t.querySelector('.vol-tela');
+  if (caixaVol) {
+    const temSom = !o.mutar && !!(o.stream && o.stream.getAudioTracks().length);
+    caixaVol.hidden = !temSom;
+    if (temSom) aplicarVolumeTela(t);
+    else v.muted = true;
+  } else {
+    v.muted = !!o.mutar;
+  }
+  if (v.srcObject !== alvo) {
+    v.srcObject = alvo;
+    if (alvo) v.play().catch(() => {});
+  }
+  v.classList.toggle('espelho', !!o.espelhar);
+  t.classList.toggle('com-video', temVideo);
+  preencherAvatar(t.querySelector('.avatar'), o.nome || '?');
+  const rot = t.querySelector('.rotulo');
+  rot.replaceChildren();
+  if (o.icone) rot.append(icone(o.icone));
+  if (o.surdo) rot.append(icone('headphone-off', 'vermelho'));
+  else if (o.mudo) rot.append(icone('mic-off', 'vermelho'));
+  rot.append(textoSpan(o.rotulo));
+  t.querySelector('.carregando').hidden = !o.carregando;
+  t.style.order = o.ordem;
+}
+
+function desenharVideos() {
+  $('#area-video').hidden = !canalVoz;
+  const desejados = new Set();
+
+  if (canalVoz) {
+    const naSala = usuarios.filter((u) => u.voz === canalVoz);
+    if (!naSala.some((u) => u.id === eu)) naSala.unshift({ id: eu, nome: meuNome, mudo });
+    for (const u of naSala) {
+      const souEu = u.id === eu;
+      const par = pares.get(u.id);
+
+      const telaId = souEu ? telaStream?.id : u.telaId;
+      if (telaId) {
+        const s = souEu ? telaStream : par?.streams.get(telaId);
+        const chave = 's:' + u.id;
+        desejados.add(chave);
+        const eReels = reelsAtual.dono === u.id;
+        const tileTela = obter(chave, () => novoTile('tela'));
+        tileTela.classList.toggle('reels', eReels);
+        atualizarTile(tileTela, {
+          id: u.id,
+          nome: u.nome,
+          icone: eReels ? 'smartphone' : 'monitor-up',
+          rotulo: eReels ? `${u.nome} — ${reelsAtual.plataforma}` : u.nome + ' — tela',
+          stream: s, mutar: souEu, carregando: !s, ordem: 0,
+        });
+      }
+
+      const cam = souEu ? camStream : (u.camId ? par?.streams.get(u.camId) : null);
+      const chave = 'u:' + u.id;
+      desejados.add(chave);
+      atualizarTile(obter(chave, () => novoTile('pessoa')), {
+        id: u.id,
+        nome: u.nome, rotulo: u.nome + (souEu ? ' (você)' : ''), stream: cam, mutar: true,
+        espelhar: souEu, mudo: souEu ? mudo || surdo : u.mudo, surdo: souEu ? surdo : u.surdo, ordem: 1,
+      });
+    }
+
+    // Som dos amigos (o som da tela compartilhada toca pelo próprio vídeo)
+    for (const par of pares.values()) {
+      const u = usuarios.find((x) => x.id === par.id);
+      for (const s of par.streams.values()) {
+        if (u && s.id === u.telaId) continue;
+        if (!s.getAudioTracks().length) continue;
+        const chave = 'a:' + s.id;
+        desejados.add(chave);
+        const a = obter(chave, () => {
+          const el = document.createElement('audio');
+          el.autoplay = true;
+          $('#audios').append(el);
+          return el;
+        });
+        a.dataset.nome = u ? u.nome : '';
+        if (a.srcObject !== s) { a.srcObject = s; a.play().catch(() => {}); }
+        monitorarFala(par.id, s);
+      }
+    }
+  }
+
+  $('#grade').classList.toggle('com-tela', [...desejados].some((k) => k.startsWith('s:')));
+
+  for (const [chave, el] of tiles) {
+    if (desejados.has(chave)) continue;
+    const midia = el.tagName === 'AUDIO' ? el : el.querySelector('video');
+    if (midia) midia.srcObject = null;
+    el.remove();
+    tiles.delete(chave);
+  }
+  aplicarVolumesUsuarios();
+  if (window.atualizarMiniCams) atualizarMiniCams();
+}
+
+// Câmeras ligadas na sala (para as miniaturas durante os jogos)
+function camerasDaSala() {
+  if (!canalVoz) return [];
+  const lista = [];
+  for (const u of usuarios.filter((x) => x.voz === canalVoz)) {
+    const souEu = u.id === eu;
+    const stream = souEu ? camStream : (u.camId ? pares.get(u.id)?.streams.get(u.camId) : null);
+    if (stream && stream.getVideoTracks().length) lista.push({ id: u.id, nome: u.nome, stream, souEu });
+  }
+  return lista;
+}
+
+// ---------- Volume de cada pessoa (só para você) ----------
+function volumeUsuario(nome) {
+  const v = guardar.get('vol-user:' + nome);
+  return v === null ? 100 : Number(v);
+}
+const usuarioCalado = (nome) => guardar.get('mudo-user:' + nome) === 'sim';
+function aplicarVolumesUsuarios() {
+  for (const a of document.querySelectorAll('#audios audio')) {
+    const nome = a.dataset.nome;
+    a.volume = Math.max(0, Math.min(1, volumeUsuario(nome) / 100));
+    a.muted = surdo || usuarioCalado(nome);
+  }
+  for (const [chave, t] of tiles) if (chave.startsWith('s:') && !t.querySelector('.vol-tela').hidden) aplicarVolumeTela(t);
+}
+function controleVolumeUsuario(nome) {
+  const caixa = document.createElement('div');
+  caixa.className = 'cartao-u-volume';
+  const rotulo = textoSpan('Volume da voz (só para você)', 'sub');
+  const linha = document.createElement('div');
+  linha.className = 'linha-volume';
+  const bt = botaoIcone(usuarioCalado(nome) ? 'volume-x' : 'volume-2', '', 'bt-icone', 'Silenciar para mim');
+  const faixa = document.createElement('input');
+  faixa.type = 'range';
+  faixa.min = 0;
+  faixa.max = 100;
+  faixa.value = volumeUsuario(nome);
+  const valor = textoSpan(faixa.value + '%', 'valor');
+  faixa.oninput = () => {
+    guardar.set('vol-user:' + nome, faixa.value);
+    valor.textContent = faixa.value + '%';
+    aplicarVolumesUsuarios();
+  };
+  bt.onclick = () => {
+    guardar.set('mudo-user:' + nome, usuarioCalado(nome) ? 'nao' : 'sim');
+    trocarIcone(bt, usuarioCalado(nome) ? 'volume-x' : 'volume-2');
+    aplicarVolumesUsuarios();
+  };
+  linha.append(bt, faixa, valor);
+  caixa.append(rotulo, linha);
+  return caixa;
+}
+
+// ================= Indicador de quem está falando =================
+const analisadores = new Map(); // streamId -> { an, src, idUsuario, dados, ultimo }
+function monitorarFala(idUsuario, stream) {
+  if (!stream || !stream.getAudioTracks().length || analisadores.has(stream.id)) return;
+  try {
+    const ctx = ctxAudio();
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser();
+    an.fftSize = 512;
+    src.connect(an);
+    analisadores.set(stream.id, { an, src, idUsuario, dados: new Uint8Array(an.fftSize), ultimo: 0 });
+    if (analisadores.size === 1) requestAnimationFrame(loopFala);
+  } catch (e) {
+    console.warn('Sem indicador de fala:', e);
+  }
+}
+let falandoAgora = new Set();
+function loopFala() {
+  if (!analisadores.size) return;
+  const agora = performance.now();
+  const falando = new Set();
+  for (const a of analisadores.values()) {
+    a.an.getByteTimeDomainData(a.dados);
+    let max = 0;
+    for (const x of a.dados) { const d = Math.abs(x - 128); if (d > max) max = d; }
+    if (max > 10) a.ultimo = agora;
+    if (agora - a.ultimo < 300) falando.add(a.idUsuario);
+  }
+  if (!micAtivo()) falando.delete(eu);
+  falandoAgora = falando;
+  for (const [chave, el] of tiles) {
+    if (chave.startsWith('u:')) el.classList.toggle('falando', falando.has(chave.slice(2)));
+  }
+  document.querySelectorAll('.mini-cam, .na-sala li').forEach((el) => el.classList.toggle('falando', falando.has(el.dataset.id)));
+  requestAnimationFrame(loopFala);
+}
+function pararAnalisadores() {
+  for (const a of analisadores.values()) { try { a.src.disconnect(); } catch { /* ok */ } }
+  analisadores.clear();
+}
+
+// ================= Puns de entrar e sair =================
+const somLigado = () => guardar.get('sons') !== 'nao';
+const sonsPersonalizados = {};
+for (const tipo of ['entrada', 'saida']) {
+  fetch(`sons/${tipo}.mp3`, { method: 'HEAD' }).then((r) => (sonsPersonalizados[tipo] = r.ok)).catch(() => {});
+}
+function tocarPum(tipo) {
+  if (!somLigado() || surdo) return;
+  if (sonsPersonalizados[tipo]) {
+    const a = new Audio(`sons/${tipo}.mp3`);
+    a.volume = 0.8;
+    a.play().catch(() => Som.pumSintetizado(tipo));
+  } else {
+    Som.pumSintetizado(tipo);
+  }
+}
+function somDeQuemEntrouOuSaiu() {
+  const ids = new Set(canalVoz ? usuarios.filter((u) => u.voz === canalVoz).map((u) => u.id) : []);
+  if (canalVoz && membrosVozAntes.sala === canalVoz) {
+    let entrou = false, saiu = false;
+    for (const id of ids) if (id !== eu && !membrosVozAntes.ids.has(id)) entrou = true;
+    for (const id of membrosVozAntes.ids) if (id !== eu && !ids.has(id)) saiu = true;
+    if (entrou) tocarPum('entrada');
+    if (saiu) tocarPum('saida');
+  }
+  membrosVozAntes = { sala: canalVoz, ids };
+}
+
+// ================= Soundboard =================
+(() => {
+  const g = $('#grade-soundboard');
+  for (const [chave, s] of Object.entries(Som.soundboard)) {
+    const b = botaoIcone(s.icone, s.nome, 'som-bt');
+    b.onclick = () => {
+      if (!canalVoz) return;
+      socket.emit('soundboard', chave);
+      b.classList.add('tocando');
+      setTimeout(() => b.classList.remove('tocando'), 600);
+    };
+    g.append(b);
+  }
+})();
+$('#bt-soundboard').onclick = (e) => {
+  e.stopPropagation();
+  const p = $('#painel-soundboard');
+  p.hidden = !p.hidden;
+  if (!p.hidden) {
+    const r = $('#painel-voz').getBoundingClientRect();
+    p.style.left = r.left + 8 + 'px';
+    p.style.bottom = innerHeight - r.top + 8 + 'px';
+  }
+};
+
+// ================= Configurações de áudio e vídeo =================
+async function preencherDispositivos() {
+  if (!temMidia) return;
+  const lista = await navigator.mediaDevices.enumerateDevices();
+  const preencher = (sel, tipo, chave, rotulo) => {
+    sel.replaceChildren();
+    const itens = lista.filter((d) => d.kind === tipo);
+    itens.forEach((d, i) => {
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || `${rotulo} ${i + 1}`;
+      sel.append(o);
+    });
+    const salvo = guardar.get(chave);
+    if (salvo && itens.some((d) => d.deviceId === salvo)) sel.value = salvo;
+  };
+  preencher($('#sel-mic'), 'audioinput', 'mic', 'Microfone');
+  preencher($('#sel-cam'), 'videoinput', 'cam', 'Câmera');
+}
+
+$('#bt-config').onclick = async () => {
+  await preencherDispositivos();
+  $('#sel-qualidade').value = guardar.get('qualidade-tela') || '1080-30';
+  $('#chk-ptt').checked = pttLigado();
+  $('#bt-tecla-ptt').textContent = nomeTecla(teclaPtt());
+  $('#dlg-config').showModal();
+};
+$('#sel-qualidade').onchange = (e) => guardar.set('qualidade-tela', e.target.value);
+$('#chk-ptt').onchange = (e) => {
+  guardar.set('ptt', e.target.checked ? 'sim' : 'nao');
+  aplicarMic();
+  atualizarPainel();
+};
+function nomeTecla(code) {
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code.startsWith('Digit')) return code.slice(5);
+  return { Space: 'Espaço', ShiftLeft: 'Shift', ShiftRight: 'Shift', ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Alt', Backquote: '\'', CapsLock: 'Caps Lock' }[code] || code;
+}
+$('#bt-tecla-ptt').onclick = () => {
+  const bt = $('#bt-tecla-ptt');
+  bt.textContent = 'Aperte uma tecla...';
+  const pegar = (e) => {
+    e.preventDefault();
+    if (e.code !== 'Escape') guardar.set('ptt-tecla', e.code);
+    bt.textContent = nomeTecla(teclaPtt());
+    window.removeEventListener('keydown', pegar, true);
+    atualizarPainel();
+  };
+  window.addEventListener('keydown', pegar, true);
+};
+
+$('#sel-mic').onchange = async (e) => {
+  guardar.set('mic', e.target.value);
+  if (!micStream) return;
+  try {
+    const novo = (await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() })).getAudioTracks()[0];
+    novo.enabled = micAtivo();
+    const sid = micStream.id;
+    trocarTrack(micStream, micStream.getAudioTracks()[0], novo);
+    const a = analisadores.get(sid);
+    if (a) { try { a.src.disconnect(); } catch { /* ok */ } analisadores.delete(sid); }
+    monitorarFala(eu, micStream);
+  } catch (err) {
+    aviso({ texto: 'Não consegui trocar o microfone.', icone: 'mic-off' });
+  }
+};
+
+$('#sel-cam').onchange = async (e) => {
+  guardar.set('cam', e.target.value);
+  if (!camStream) return;
+  try {
+    const novo = (await navigator.mediaDevices.getUserMedia({ video: restricoesCam() })).getVideoTracks()[0];
+    trocarTrack(camStream, camStream.getVideoTracks()[0], novo);
+    desenharVideos();
+  } catch (err) {
+    aviso({ texto: 'Não consegui trocar a câmera.', icone: 'video-off' });
+  }
+};
+
+if (!temTela) $('#bt-tela').classList.add('sem-suporte');
