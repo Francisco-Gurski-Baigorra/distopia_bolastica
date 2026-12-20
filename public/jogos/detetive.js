@@ -75,7 +75,7 @@ MODULOS_JOGO.palavras = (() => {
 
   function linhaJogador(j) {
     const li = criarEl('li', j.id === eu ? 'sou-eu' : '');
-    li.append(elAvatar(j.nome, 20), textoSpan(j.nome));
+    li.append(elAvatarJogo(j.nome, e.fase === 'lobby' ? 32 : 42), textoSpan(j.nome));
     if (j.chefe) li.append(icone('detetive', 'det-ic-chefe'));
     return li;
   }

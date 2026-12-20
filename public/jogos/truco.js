@@ -200,7 +200,7 @@ MODULOS_JOGO.truco = (() => {
       el.style.left = p.x + '%';
       el.style.top = p.y + '%';
       const foto = criarEl('div', 'truco-foto');
-      foto.append(elAvatar(s.nome, 54));
+      foto.append(elAvatarJogo(s.nome, 78));
       const anel = criarEl('div', 'truco-tempo');
       foto.append(anel);
       el.append(foto);
@@ -208,6 +208,7 @@ MODULOS_JOGO.truco = (() => {
       nome.append(icone(ICONE_TIME[s.time]), textoSpan(s.nome));
       el.append(nome);
       if (s.mao) el.append(criarEl('span', 'truco-selo', 'mão'));
+      if (s.pe) el.append(seloPe());
       if (s.ausente) el.append(criarEl('span', 'truco-selo ausente', 'caiu'));
       // cartas na mão (de costas) ou o que sobrou no fim da mão (de frente)
       if (s.id !== eu) {
@@ -239,7 +240,11 @@ MODULOS_JOGO.truco = (() => {
       const nomePedido = p.tipo === 'truco' ? NOME_TRUCO[p.nivel] : p.chamadas.map((c) => NOME_ENVIDO[c]).join(' + ');
       b.append(criarEl('b', 'titulo', nomePedido.toUpperCase() + '!'));
       const paraMim = e.acoes.includes('quero');
-      b.append(criarEl('span', '', paraMim ? `${p.porNome} pediu. O seu time responde.` : `Esperando ${e.nomesTimes[p.alvo]} responder...`));
+      let texto = `Esperando ${e.nomesTimes[p.alvo]} responder...`;
+      if (paraMim) texto = p.tipo === 'envido' && e.peDoMeuTime ? `${p.porNome} pediu. Você é o pé: você responde.` : `${p.porNome} pediu. O seu time responde.`;
+      else if (p.tipo === 'envido' && p.alvo === e.meuTime && e.peDoMeuTime) texto = `${p.porNome} pediu. Quem responde é o pé do seu time: ${e.peDoMeuTime.nome}.`;
+      else if (p.tipo === 'envido' && e.assentos.length > 2) texto = `Esperando o pé do time ${e.nomesTimes[p.alvo]} responder...`;
+      b.append(criarEl('span', '', texto));
       mesa.append(b);
     }
     // aviso grande (envido, fim da mão, fim da partida)
@@ -249,6 +254,13 @@ MODULOS_JOGO.truco = (() => {
       a.append(criarEl('b', 'titulo', avisoMesa.texto), criarEl('small', '', avisoMesa.sub || ''));
       mesa.append(a);
     }
+  }
+
+  // selo "pé": em dupla e trio, é quem pede e responde o envido pelo time
+  function seloPe() {
+    const selo = criarEl('span', 'truco-selo pe', 'pé');
+    selo.title = 'Pé do time: o último do time a jogar. É quem pede e responde o envido.';
+    return selo;
   }
 
   function balao(id) {
@@ -306,9 +318,10 @@ MODULOS_JOGO.truco = (() => {
     if (meuAssento) {
       const euEl = criarEl('div', 'truco-eu ' + meuAssento.time + (m && m.vez === eu ? ' vez' : ''));
       const foto = criarEl('div', 'truco-foto');
-      foto.append(elAvatar(meuAssento.nome, 54), criarEl('div', 'truco-tempo'));
+      foto.append(elAvatarJogo(meuAssento.nome, 78), criarEl('div', 'truco-tempo'));
       euEl.append(foto);
       if (meuAssento.mao) euEl.append(criarEl('span', 'truco-selo', 'mão'));
+      if (meuAssento.pe) euEl.append(seloPe());
       const b = balao(eu);
       if (b) euEl.append(b);
       rodape.append(euEl);
@@ -340,6 +353,10 @@ MODULOS_JOGO.truco = (() => {
     if (m && !m.vazas.length && !m.envido.feito) {
       if (e.minhaFlor) info.append(criarEl('span', 'truco-flor', `Você tem FLOR (${e.minhaFlor})`));
       else if (e.meuEnvido !== null) info.append(criarEl('span', 'truco-envido-info', `Seu envido: ${e.meuEnvido}`));
+      // em dupla e trio, o envido é com o pé do time
+      if (e.peDoMeuTime && !e.minhaFlor && !m.pedido) {
+        info.append(criarEl('span', 'truco-dica-pe', e.peDoMeuTime.id === eu ? 'Você é o pé: o envido é com você' : `O envido é com o pé: ${e.peDoMeuTime.nome}`));
+      }
     }
     if (m && m.vez === eu && !m.pedido) info.append(criarEl('span', 'truco-sua-vez', 'Sua vez!'));
     lado.append(info);
@@ -410,7 +427,7 @@ MODULOS_JOGO.truco = (() => {
       const membros = e.jogadores.filter((j) => j.time === t);
       membros.forEach((j) => {
         const li = criarEl('li', j.id === eu ? 'sou-eu' : '');
-        li.append(elAvatar(j.nome, 24), textoSpan(j.nome));
+        li.append(elAvatarJogo(j.nome, 32), textoSpan(j.nome));
         ul.append(li);
       });
       if (!membros.length) ul.append(criarEl('li', 'vazio', 'ninguém ainda'));
@@ -469,8 +486,9 @@ MODULOS_JOGO.truco = (() => {
     [
       'Cada mão tem até 3 vazas. Quem ganhar 2 leva. Se empatar (parda), vale a regra do truco: quem fez a primeira leva, ou quem é mão.',
       'Truco vale 2, Retruco 3, Vale quatro 4. Quem corre (não quero) dá o valor anterior para o outro time.',
-      'Envido (só na primeira vaza): duas cartas do mesmo naipe = 20 + a soma delas (figuras valem 0). Envido 2, Real envido 3, Falta envido = o que falta para quem está na frente fechar a partida.',
-      'Flor: três cartas do mesmo naipe valem 3 pontos (flor contra flor vale 6) e matam o envido.',
+      'Envido (só na primeira vaza, antes de jogar a sua primeira carta): duas cartas do mesmo naipe = 20 + a soma delas (figuras valem 0). Envido 2, Real envido 3, Falta envido = o que falta para quem está na frente fechar a partida.',
+      'Em dupla e trio, quem pede e responde o envido é o pé de cada time (o último do time a jogar, com o selo PÉ). Os parceiros avisam os pontos pelos Sinais.',
+      'Flor: três cartas do mesmo naipe valem 3 pontos (flor contra flor vale 6). Quem tem flor canta a flor (não pede envido), e a flor anula o envido.',
       'Ir ao mazo: desiste da mão e o outro time leva o que estava valendo.',
       'Nas duplas e trios, use os Sinais para avisar o parceiro em segredo.',
     ].forEach((t) => lista.append(criarEl('li', '', t)));

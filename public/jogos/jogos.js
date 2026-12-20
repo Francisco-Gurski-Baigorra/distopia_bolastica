@@ -1,6 +1,6 @@
 'use strict';
 // Central dos jogos: abre o jogo certo na área de vídeo da call, toca a trilha sonora,
-// mostra as câmeras em miniatura e repassa as mensagens do servidor para o jogo.
+// coloca a câmera de cada um dentro da foto de perfil e repassa as mensagens do servidor para o jogo.
 // Cada jogo se registra em MODULOS_JOGO com: titulo, icone, trilha, montar, atualizar,
 // e opcionalmente evento, posRemota, avatares e desmontar.
 
@@ -39,7 +39,7 @@ function aplicarJogo(j) {
     el.className = 'jogo-conteudo jogo-' + j.tipo;
     modulo.montar(el);
     if (jogoAtual.trilha) jogoAtual.trilha.tocar();
-    atualizarMiniCams();
+    atualizarCamerasNosJogos();
   }
   mostrarAreaJogo();
   try { jogoAtual.modulo.atualizar(j.estado); } catch (err) { console.error(err); }
@@ -62,6 +62,7 @@ function fecharJogoLocal() {
   jogoAtual = null;
   jogoEscondido = false;
   $('#jogo-conteudo').replaceChildren();
+  atualizarCamerasNosJogos(); // solta as câmeras que estavam nas fotos
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   mostrarAreaJogo();
 }
@@ -128,86 +129,162 @@ $('#vol-trilha').oninput = (e) => {
   if (cfg) cfg.value = e.target.value;
 };
 
-// ---------- Câmeras em miniatura ----------
-const miniCamsLigadas = () => guardar.get('mini-cams') !== 'nao';
-function atualizarMiniCams() {
-  const caixa = $('#mini-cams');
-  const lista = $('#mini-cams-lista');
-  $('#bt-mini-cams').classList.toggle('ligado', miniCamsLigadas());
-  if (!jogoAtual || !miniCamsLigadas()) { caixa.hidden = true; return; }
-  const cams = window.camerasDaSala ? camerasDaSala() : [];
-  // sem ninguém com câmera, a caixinha some para não atrapalhar o jogo
-  caixa.hidden = !cams.length;
-  const existentes = new Map([...lista.querySelectorAll('.mini-cam')].map((el) => [el.dataset.id, el]));
-  const ids = new Set();
-  for (const c of cams) {
-    ids.add(c.id);
-    let el = existentes.get(c.id);
-    if (!el) {
-      el = document.createElement('div');
-      el.className = 'mini-cam';
-      el.dataset.id = c.id;
-      const v = document.createElement('video');
-      v.autoplay = true;
-      v.muted = true;
-      v.playsInline = true;
-      el.append(v, textoSpan(''));
-      lista.append(el);
-    }
-    const v = el.querySelector('video');
-    if (v.srcObject !== c.stream) { v.srcObject = c.stream; v.play().catch(() => {}); }
-    v.classList.toggle('espelho', c.souEu);
-    el.querySelector('span').textContent = c.souEu ? 'Você' : c.nome;
+// ---------- Câmera dentro da foto de perfil ----------
+// Nos jogos, a foto de cada pessoa vira a câmera dela quando a câmera está ligada.
+// Sem câmera, continua a foto (ou a letra). Cada pessoa tem um <video> escondido, e os
+// quadros são copiados para as fotinhas (assim a mesma câmera aparece em vários lugares
+// sem piscar quando o jogo redesenha a tela).
+const camNasFotos = () => guardar.get('cam-nas-fotos') !== 'nao';
+const camsJogo = new Map();   // nome (minúsculo) -> { id, nome, souEu, video }
+const telasCam = new Set();   // <canvas> dentro das fotos (elAvatarJogo)
+const fotosVivas = new Map(); // nome -> { canvas, versao } para quem desenha em canvas/3D
+const chaveCam = (nome) => String(nome || '').trim().toLowerCase();
+
+function atualizarCamerasNosJogos() {
+  const bt = $('#bt-cam-fotos');
+  if (bt) {
+    bt.classList.toggle('ligado', camNasFotos());
+    bt.title = camNasFotos() ? 'Câmeras nas fotos de perfil: ligadas (clique para mostrar só as fotos)' : 'Câmeras nas fotos de perfil: desligadas (clique para ligar)';
   }
-  for (const [id, el] of existentes) if (!ids.has(id)) { el.querySelector('video').srcObject = null; el.remove(); }
-  if (cams.length) posicionarMiniCams();
+  const lista = jogoAtual && camNasFotos() && window.camerasDaSala ? camerasDaSala() : [];
+  const vistos = new Set();
+  for (const c of lista) {
+    const k = chaveCam(c.nome);
+    vistos.add(k);
+    let cam = camsJogo.get(k);
+    if (!cam) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.autoplay = true;
+      v.playsInline = true;
+      cam = { video: v };
+      camsJogo.set(k, cam);
+      // assim que chegar o primeiro quadro, já aparece (sem esperar o próximo ciclo)
+      v.addEventListener('loadeddata', () => ligarLoopCam());
+    }
+    cam.id = c.id;
+    cam.nome = c.nome;
+    cam.souEu = c.souEu;
+    if (cam.video.srcObject !== c.stream) cam.video.srcObject = c.stream;
+    if (cam.video.paused) cam.video.play().catch(() => {});
+  }
+  for (const [k, cam] of camsJogo) {
+    if (vistos.has(k)) continue;
+    cam.video.srcObject = null;
+    camsJogo.delete(k);
+    fotosVivas.delete(k);
+  }
+  document.querySelectorAll('#area-jogo .av-vivo').forEach(sincronizarFotoViva);
+  if (camsJogo.size) ligarLoopCam();
 }
-$('#bt-mini-cams').onclick = () => {
-  guardar.set('mini-cams', miniCamsLigadas() ? 'nao' : 'sim');
-  atualizarMiniCams();
-  if (miniCamsLigadas() && !(window.camerasDaSala && camerasDaSala().length)) {
-    aviso({ texto: 'Ninguém está com a câmera ligada agora. Quando alguém ligar, ela aparece aqui em miniatura.', icone: 'video-off' });
+$('#bt-cam-fotos').onclick = () => {
+  guardar.set('cam-nas-fotos', camNasFotos() ? 'nao' : 'sim');
+  atualizarCamerasNosJogos();
+  if (camNasFotos() && !(window.camerasDaSala && camerasDaSala().length)) {
+    aviso({ texto: 'Ninguém está com a câmera ligada agora. Quando alguém ligar, ela aparece na foto de perfil da pessoa.', icone: 'video-off' });
   }
 };
-function posicionarMiniCams() {
-  const caixa = $('#mini-cams');
-  let pos = null;
-  try { pos = JSON.parse(guardar.get('mini-cams-pos')); } catch { pos = null; }
-  if (!pos) return;
-  const area = $('#area-jogo').getBoundingClientRect();
-  const x = Math.max(4, Math.min(area.width - caixa.offsetWidth - 4, pos.x * area.width));
-  const y = Math.max(50, Math.min(area.height - caixa.offsetHeight - 4, pos.y * area.height));
-  caixa.style.left = x + 'px';
-  caixa.style.top = y + 'px';
-  caixa.style.bottom = 'auto';
+
+// Foto de perfil para os jogos: mostra a câmera por cima quando a pessoa está com ela ligada
+function elAvatarJogo(nome, tamanho) {
+  const el = elAvatar(nome, tamanho);
+  el.classList.add('av-vivo');
+  el.dataset.nome = nome;
+  const u = usuarios.find((x) => x.nome === nome);
+  if (u) el.dataset.id = u.id; // para a bolinha de "falando"
+  sincronizarFotoViva(el);
+  return el;
 }
-(() => {
-  const alca = $('#mini-cams .mini-cams-alca');
-  let arrasto = null;
-  alca.addEventListener('pointerdown', (e) => {
-    const caixa = $('#mini-cams');
-    const r = caixa.getBoundingClientRect();
-    arrasto = { dx: e.clientX - r.left, dy: e.clientY - r.top };
-    alca.setPointerCapture(e.pointerId);
-  });
-  alca.addEventListener('pointermove', (e) => {
-    if (!arrasto) return;
-    const area = $('#area-jogo').getBoundingClientRect();
-    const caixa = $('#mini-cams');
-    const x = Math.max(4, Math.min(area.width - caixa.offsetWidth - 4, e.clientX - area.left - arrasto.dx));
-    const y = Math.max(4, Math.min(area.height - caixa.offsetHeight - 4, e.clientY - area.top - arrasto.dy));
-    caixa.style.left = x + 'px';
-    caixa.style.top = y + 'px';
-    caixa.style.bottom = 'auto';
-  });
-  alca.addEventListener('pointerup', () => {
-    if (!arrasto) return;
-    arrasto = null;
-    const area = $('#area-jogo').getBoundingClientRect();
-    const r = $('#mini-cams').getBoundingClientRect();
-    guardar.set('mini-cams-pos', JSON.stringify({ x: (r.left - area.left) / area.width, y: (r.top - area.top) / area.height }));
-  });
-})();
+function sincronizarFotoViva(el) {
+  const cam = camsJogo.get(chaveCam(el.dataset.nome));
+  let tela = el.querySelector(':scope > canvas.av-cam');
+  if (!cam) {
+    if (tela) { telasCam.delete(tela); tela.remove(); }
+    el.classList.remove('com-camera');
+    return;
+  }
+  if (!tela) {
+    tela = document.createElement('canvas');
+    tela.className = 'av-cam';
+    const lado = Math.round((parseFloat(el.style.width) || 40) * Math.min(2, window.devicePixelRatio || 1));
+    tela.width = tela.height = Math.max(16, lado);
+    el.append(tela);
+  }
+  tela.dataset.cam = chaveCam(cam.nome);
+  telasCam.add(tela);
+  el.classList.toggle('com-camera', desenharQuadroCam(tela, cam) || el.classList.contains('com-camera'));
+  ligarLoopCam();
+}
+
+// Copia o quadro atual da câmera para um canvas quadrado (corta as sobras; a minha fica espelhada)
+function desenharQuadroCam(tela, cam, redondo) {
+  const v = cam.video;
+  if (v.readyState < 2 || !v.videoWidth) return false;
+  const g = tela.getContext('2d');
+  const w = tela.width;
+  const vw = v.videoWidth;
+  const vh = v.videoHeight;
+  const lado = Math.min(vw, vh);
+  const sx = (vw - lado) / 2;
+  const sy = (vh - lado) * 0.3; // câmera em pé: o rosto costuma ficar mais para cima
+  g.save();
+  g.clearRect(0, 0, w, w);
+  if (redondo) { g.beginPath(); g.arc(w / 2, w / 2, w / 2, 0, Math.PI * 2); g.clip(); }
+  if (cam.souEu) { g.translate(w, 0); g.scale(-1, 1); }
+  g.drawImage(v, sx, sy, lado, lado, 0, 0, w, w);
+  g.restore();
+  return true;
+}
+
+// Imagem para desenhar em canvas ou no 3D (Fut, Kart): a câmera ao vivo, ou a foto
+function imagemAvatarJogo(nome) {
+  const k = chaveCam(nome);
+  const cam = camsJogo.get(k);
+  if (!cam) return imagemAvatar(nome);
+  let viva = fotosVivas.get(k);
+  if (!viva) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    c.getContext('2d').drawImage(imagemAvatar(nome).canvas, 0, 0); // até chegar o primeiro quadro
+    viva = { canvas: c, versao: 0, pronto: Promise.resolve(c), viva: true, usada: 0 };
+    fotosVivas.set(k, viva);
+    ligarLoopCam();
+  }
+  viva.usada = performance.now();
+  return viva;
+}
+
+// Um só ciclo copia os quadros (~20 por segundo) enquanto alguém está com câmera no jogo
+let loopCam = 0;
+let ultimoQuadroCam = 0;
+function ligarLoopCam() {
+  if (!loopCam && camsJogo.size) loopCam = requestAnimationFrame(passoCam);
+}
+function passoCam(t) {
+  loopCam = 0;
+  if (!jogoAtual || !camsJogo.size) { telasCam.clear(); return; }
+  if (t - ultimoQuadroCam >= 48) {
+    ultimoQuadroCam = t;
+    for (const tela of telasCam) {
+      if (!tela.isConnected) {
+        // foto que saiu da tela: espera um pouco (o jogo pode estar montando a tela nova)
+        tela._solta = tela._solta || t;
+        if (t - tela._solta > 2000) telasCam.delete(tela);
+        continue;
+      }
+      tela._solta = 0;
+      if (tela.checkVisibility && !tela.checkVisibility()) continue; // escondida (ex.: lobby atrás da mesa)
+      const cam = camsJogo.get(tela.dataset.cam);
+      if (cam && desenharQuadroCam(tela, cam)) tela.parentElement.classList.add('com-camera');
+    }
+    for (const [k, viva] of fotosVivas) {
+      if (t - viva.usada > 3000) { fotosVivas.delete(k); continue; }
+      const cam = camsJogo.get(k);
+      if (cam && desenharQuadroCam(viva.canvas, cam, true)) viva.versao++;
+    }
+  }
+  if (telasCam.size || fotosVivas.size) loopCam = requestAnimationFrame(passoCam);
+}
 
 // ---------- Ferramentas usadas pelos jogos ----------
 function criarEl(tag, classe, texto) {

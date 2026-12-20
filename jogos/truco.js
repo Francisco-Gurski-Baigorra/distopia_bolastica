@@ -5,7 +5,8 @@
 //   Ás de espada (Espadão), Ás de basto (Bastião), 7 de espada, 7 de ouro, 3, 2,
 //   Ás de copa e de ouro, 12 (rei), 11 (cavalo), 10 (sota), 7 de copa e de basto, 6, 5, 4.
 // Truco (2) -> Retruco (3) -> Vale quatro (4). Envido (2), Real envido (3), Falta envido.
-// Flor (3 cartas do mesmo naipe) vale 3; flor contra flor vale 6. Partida de 24 (ou 12) pontos.
+// Em dupla e trio, quem pede e responde o envido é o PÉ de cada time (o último do time a jogar).
+// Flor (3 cartas do mesmo naipe) vale 3 e anula o envido; flor contra flor vale 6. Partida de 24 (ou 12) pontos.
 
 const NAIPES = ['espadas', 'bastos', 'ouros', 'copas'];
 const NUMEROS = [1, 2, 3, 4, 5, 6, 7, 10, 11, 12];
@@ -17,7 +18,7 @@ const TEMPOS = [20, 30, 45];
 const PONTOS = [12, 24];
 const SINAIS = {
   espadao: 'Tenho o Espadão', bastiao: 'Tenho o Bastião', 'sete-espada': 'Tenho o 7 de espada', 'sete-ouro': 'Tenho o 7 de ouro',
-  tres: 'Tenho 3', dois: 'Tenho 2', 'envido-bom': 'Tenho envido bom', nada: 'Não tenho nada', truca: 'Pode trucar', corre: 'Melhor correr',
+  tres: 'Tenho 3', dois: 'Tenho 2', 'envido-bom': 'Tenho envido bom', 'envido-fraco': 'Meu envido é fraco', nada: 'Não tenho nada', truca: 'Pode trucar', corre: 'Melhor correr',
 };
 const FALAS = {
   truco: ['TRUCO!', 'TRUCO, TCHÊ!', 'TRUUUCO!'],
@@ -132,6 +133,16 @@ function substituir(j, velho, novo) {
   for (const f of j.falas) if (f.id === velho) f.id = novo;
 }
 const ordemDaMao = (j) => j.assentos.map((_, k) => j.assentos[(j.maoIdx + k) % j.assentos.length]);
+// O PÉ de cada time é o último do time a jogar nesta mão. Em dupla e trio, só o pé pede e responde
+// o envido (os parceiros avisam os pontos com os sinais). Em 1x1 cada um é o próprio pé.
+// Se o pé caiu da sala, o último do time que ainda está na sala faz esse papel.
+function peDoTime(j, time) {
+  const ordem = ordemDaMao(j).filter((id) => timeDe(j, id) === time);
+  const presentes = ordem.filter((id) => j.ctx.naSala(id));
+  const lista = presentes.length ? presentes : ordem;
+  return lista[lista.length - 1] || null;
+}
+const ehPe = (j, id) => j.assentos.length <= 2 || peDoTime(j, timeDe(j, id)) === id;
 
 function falar(j, id, tipo, texto, soTime) {
   const agora = Date.now();
@@ -162,7 +173,8 @@ function agendar(j) {
     const presente = quem.some((id) => j.ctx.naSala(id));
     ms = presente ? Math.min(25, j.opcoes.tempo) * 1000 : 1500;
     acao = () => {
-      const resp = quem.find((id) => j.ctx.naSala(id)) || quem[0];
+      const pe = m.pedido.tipo === 'envido' ? peDoTime(j, m.pedido.alvo) : null;
+      const resp = (pe && j.ctx.naSala(pe) && pe) || quem.find((id) => j.ctx.naSala(id)) || quem[0];
       responder(j, resp, 'naoquero', true);
       j.ctx.enviar();
     };
@@ -256,7 +268,8 @@ function podeEnvido(j, id) {
   const m = j.mao;
   if (!m || m.fim || m.envido.feito || m.flor.resolvida || m.vazas.length > 0 || m.truco.nivel > 0) return false;
   if (m.jogaramPrimeira.has(id)) return false;
-  if (j.opcoes.flor && temFlor(m.originais.get(id))) return false; // quem tem flor canta flor
+  if (j.opcoes.flor && temFlor(m.originais.get(id))) return false; // quem tem flor canta flor (não pede envido)
+  if (!ehPe(j, id)) return false; // em dupla e trio, só o pé pede envido
   return true;
 }
 function podeTrucar(j, id) {
@@ -272,6 +285,11 @@ function acoesDe(j, id) {
   const p = m.pedido;
   if (p) {
     if (p.alvo !== time) return a;
+    // envido: quem responde pelo time é o pé (mas quem tem flor ainda pode cantar a flor, que anula o envido)
+    if (p.tipo === 'envido' && !ehPe(j, id)) {
+      if (podeFlor(j, id)) a.push('flor');
+      return a;
+    }
     a.push('quero', 'naoquero');
     if (p.tipo === 'truco') {
       if (p.nivel < 3) a.push(p.nivel === 1 ? 'retruco' : 'vale4');
@@ -635,7 +653,10 @@ module.exports = {
       assentos: j.assentos.map((aid, k) => ({
         id: aid, nome: nomeDe(j, aid), time: timeDe(j, aid), ausente: !j.ctx.naSala(aid),
         cartas: m ? m.cartas.get(aid).length : 0, mao: k === j.maoIdx,
+        pe: !!m && j.assentos.length > 2 && peDoTime(j, timeDe(j, aid)) === aid,
       })),
+      // em dupla e trio: quem é o pé do meu time (quem pede e responde o envido)
+      peDoMeuTime: sentado && m && j.assentos.length > 2 ? (() => { const pid = peDoTime(j, meuTime); return pid ? { id: pid, nome: nomeDe(j, pid) } : null; })() : null,
       placar: j.placar,
       vencedor: j.vencedor,
       numMao: j.numMao,
@@ -666,4 +687,4 @@ module.exports = {
 };
 
 // usado só nos testes automáticos
-module.exports._teste = { forca, pontosEnvido, temFlor, pontosFlor, resultadoMao, valorEnvidoAceito, valorEnvidoRecusado, nomeCarta, acoesDe };
+module.exports._teste = { forca, pontosEnvido, temFlor, pontosFlor, resultadoMao, valorEnvidoAceito, valorEnvidoRecusado, nomeCarta, acoesDe, peDoTime };

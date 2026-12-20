@@ -420,6 +420,26 @@ MODULOS_JOGO.kart = (() => {
     return s;
   }
 
+  function atualizarCabeca(k, nome) {
+    if (!k || k.bot || !k.cabeca) return;
+    const av = imagemAvatarJogo(nome);
+    const mat = k.cabeca.material;
+    if (!mat.map || mat.map.image !== av.canvas) {
+      const velha = mat.map;
+      const nova = new THREE.CanvasTexture(av.canvas);
+      nova.colorSpace = THREE.SRGBColorSpace;
+      mat.map = nova;
+      mat.needsUpdate = true;
+      if (velha) velha.dispose();
+      k.versaoCabeca = av.versao;
+      return;
+    }
+    if (av.versao !== k.versaoCabeca) {
+      mat.map.needsUpdate = true;
+      k.versaoCabeca = av.versao;
+    }
+  }
+
   function texturaCabeca(nome, ehBot, cor) {
     const av = ehBot ? imagemBot(nome, cor) : imagemAvatar(nome);
     const tex = new THREE.CanvasTexture(av.canvas);
@@ -780,7 +800,7 @@ MODULOS_JOGO.kart = (() => {
 
   // ---------- Painel (lobby / resultado) ----------
   function avatarCorredor(c, tam) {
-    if (!c.bot) return elAvatar(c.nome, tam);
+    if (!c.bot) return elAvatarJogo(c.nome, tam);
     let url = cacheBotsUrl.get(c.nome + c.cor);
     if (!url) { url = imagemBot(c.nome, c.cor).canvas.toDataURL(); cacheBotsUrl.set(c.nome + c.cor, url); }
     const img = document.createElement('img');
@@ -1275,6 +1295,9 @@ MODULOS_JOGO.kart = (() => {
       return true;
     });
     posicionarCamera(dt, agora);
+    // câmera ao vivo na cabeça de cada piloto (quando a pessoa está com a câmera ligada)
+    if (meu) atualizarCabeca(meu.malha, meuNome);
+    for (const r of remotos.values()) atualizarCabeca(r, r.nome);
     renderer.render(cena, camera);
     desenharHud(agora);
     desenharMinimapa();
@@ -1381,7 +1404,7 @@ MODULOS_JOGO.kart = (() => {
         const li = criarEl('li', c.id === eu ? 'sou-eu' : '');
         const bola = criarEl('i', 'kart-rank-cor');
         bola.style.background = c.cor;
-        li.append(criarEl('b', '', String(i + 1)), avatarCorredor(c, 22), textoSpan(c.nome), bola);
+        li.append(criarEl('b', '', String(i + 1)), avatarCorredor(c, 30), textoSpan(c.nome), bola);
         ol.append(li);
       });
     }
@@ -1412,7 +1435,7 @@ MODULOS_JOGO.kart = (() => {
     }
     const desenhar = (c, x, z, r, destaque) => {
       const [px, py] = P(x, z);
-      const img = c.bot ? imagemBot(c.nome, c.cor).canvas : imagemAvatar(c.nome).canvas;
+      const img = c.bot ? imagemBot(c.nome, c.cor).canvas : imagemAvatarJogo(c.nome).canvas;
       mm.save();
       mm.beginPath(); mm.arc(px, py, r + 2, 0, Math.PI * 2);
       mm.fillStyle = destaque ? '#fff' : c.cor; mm.fill();

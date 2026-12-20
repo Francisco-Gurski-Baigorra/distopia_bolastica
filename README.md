@@ -105,8 +105,9 @@ Clique no seu nome (embaixo, à esquerda):
 
 Numa sala de voz, clique no botão de **jogos** e escolha. O jogo abre para todo mundo da sala (a voz continua). Cada jogo tem **trilha sonora própria** (botão de nota musical no topo para ligar, desligar e mudar o volume, só para você).
 
-- **Ver câmeras:** durante o jogo, as câmeras de quem está com a câmera ligada aparecem em **miniatura** num cantinho, para ver a reação da galera. Dá para arrastar a caixinha para onde quiser.
-- **Tela cheia** para jogar melhor, **Esconder jogo** para voltar às câmeras só para você, e **Fechar jogo** para encerrar para todos.
+- **Câmera dentro da foto de perfil:** em todos os jogos, a foto de perfil de cada pessoa vira a **câmera dela, ao vivo**, quando ela está com a câmera ligada. Quem está sem câmera aparece com a foto de perfil (ou a letra do nome). Vale para os lugares da mesa do truco, os times do Bola Detetive, as pecinhas e o placar do Fut dos Bola, e a lista, o ranking, o minimapa e a cabeça dos pilotos do Bola Kart. Quem está falando ganha um anel verde em volta da foto.
+- O botão de **câmera** no topo do jogo (rosa = ligado) liga e desliga as câmeras nas fotos, só para você (útil se o computador estiver lento).
+- **Tela cheia** para jogar melhor, **Ver câmeras** para esconder o jogo e ver as câmeras grandes da call (só para você), e **Fechar jogo** para encerrar para todos.
 
 ### Bola Detetive (4 ou mais pessoas)
 Dois times, **Laranja** e **Azul**, com 24 cartas na mesa. Cada time tem um **detetive-chefe**, que vê o segredo de todas as cartas e dá uma **dica de uma palavra + um número**, e **investigadores**, que tentam achar as provas do próprio time (clique 1 vez para marcar, 2 vezes para revelar).
@@ -133,8 +134,9 @@ Corrida 3D. A cabeça de cada piloto é a foto de perfil dele.
 Baralho espanhol de 40 cartas e as regras do truco gaúcho. Entre no **Time Brasa** ou no **Time Geada**: com 2 pessoas é **1x1**, com 4 é **2x2** e com 6 é **3x3** (lugares alternados, como na mesa de verdade).
 - **Ordem das cartas** (da mais forte para a mais fraca): Espadão (ás de espada), Bastião (ás de basto), 7 de espada, 7 de ouro, os 3, os 2, ás de copa e de ouro, reis (12), cavalos (11), sotas (10), 7 de copa e de basto, 6, 5 e 4. Tem um resumo com as cartas desenhadas no "Como funciona" antes de começar.
 - **Truco** vale 2, **Retruco** 3, **Vale quatro** 4. Quem corre ("não quero") dá o valor anterior.
-- **Envido** (só na primeira vaza): 2 cartas do mesmo naipe = 20 + a soma delas (figuras valem 0). Envido 2, Real envido 3, Falta envido = o que falta para quem está na frente fechar. "O envido está primeiro": dá para cantar envido em resposta a um truco.
-- **Flor** (três cartas do mesmo naipe) vale 3 e mata o envido; flor contra flor vale 6. Dá para jogar **sem flor**.
+- **Envido** (só na primeira vaza, antes de jogar a sua primeira carta): 2 cartas do mesmo naipe = 20 + a soma delas (figuras valem 0). Envido 2, Real envido 3, Falta envido = o que falta para quem está na frente fechar. "O envido está primeiro": dá para cantar envido em resposta a um truco.
+- **Em dupla e trio, o envido é com o pé:** o **pé** de cada time é o último do time a jogar na mão, e ganha o selo **PÉ** na foto. Só ele pede o envido (Envido, Real envido, Falta envido) e só ele responde quando o outro time pede. Os parceiros veem quem é o pé e avisam os pontos pelos **Sinais** ("Tenho envido bom", "Meu envido é fraco"). O pé muda a cada mão, junto com o mão. Se o pé cair da sala, o último do time que ficou faz o papel. No 1x1 cada um é o seu próprio pé.
+- **Flor** (três cartas do mesmo naipe) vale 3; flor contra flor vale 6. Quem tem flor **não pede envido**: canta a flor (se jogar a primeira carta sem cantar, ela é cantada sozinha). Se alguém pedir envido e houver flor na mesa, **a flor anula o envido** e vale a flor. Dá para jogar **sem flor**.
 - **Ir ao mazo** desiste da mão.
 - Partida de **24 pontos** (12 nas ruins, 12 nas boas, marcados com palitinhos) ou de 12.
 - **Sinais:** nas duplas e trios, mande um sinal secreto para o parceiro (ex.: "Tenho o Espadão"). Só o seu time vê.

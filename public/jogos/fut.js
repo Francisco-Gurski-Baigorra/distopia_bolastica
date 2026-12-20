@@ -86,7 +86,7 @@ MODULOS_JOGO.bola = (() => {
   function pilhaAvatares(time) {
     const p = criarEl('span', 'fut-pilha');
     e.jogadores.filter((j) => j.time === time).slice(0, 5).forEach((j) => {
-      const a = elAvatar(j.nome, 24);
+      const a = elAvatarJogo(j.nome, 30);
       a.title = j.nome;
       if (j.pronto && e.fase === 'mirando') a.classList.add('pronto');
       p.append(a);
@@ -172,7 +172,7 @@ MODULOS_JOGO.bola = (() => {
       const membros = e.jogadores.filter((j) => j.time === time);
       membros.forEach((j) => {
         const li = criarEl('li', j.id === eu ? 'sou-eu' : '');
-        li.append(elAvatar(j.nome, 22), textoSpan(j.nome));
+        li.append(elAvatarJogo(j.nome, 32), textoSpan(j.nome));
         ul.append(li);
       });
       if (!membros.length) ul.append(criarEl('li', 'vazio', 'ninguém ainda'));
@@ -572,7 +572,7 @@ MODULOS_JOGO.bola = (() => {
     if (p.donoNome) {
       g.save();
       g.beginPath(); g.arc(p.x, p.y, r - 5, 0, Math.PI * 2); g.clip();
-      g.drawImage(imagemAvatar(p.donoNome).canvas, p.x - r + 5, p.y - r + 5, (r - 5) * 2, (r - 5) * 2);
+      g.drawImage(imagemAvatarJogo(p.donoNome).canvas, p.x - r + 5, p.y - r + 5, (r - 5) * 2, (r - 5) * 2);
       g.restore();
     } else {
       g.fillStyle = 'rgba(0,0,0,0.3)';

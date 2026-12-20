@@ -670,7 +670,7 @@ function desenharVideos() {
     tiles.delete(chave);
   }
   aplicarVolumesUsuarios();
-  if (window.atualizarMiniCams) atualizarMiniCams();
+  if (window.atualizarCamerasNosJogos) atualizarCamerasNosJogos();
   // alguém entrou ou saiu com o painel de volumes aberto: atualiza a lista
   if (!$('#painel-volumes').hidden && quemNaCall() !== assinaturaVolumes) desenharPainelVolumes();
 }
@@ -911,7 +911,7 @@ function loopFala() {
   for (const [chave, el] of tiles) {
     if (chave.startsWith('u:')) el.classList.toggle('falando', falando.has(chave.slice(2)));
   }
-  document.querySelectorAll('.mini-cam, .na-sala li').forEach((el) => el.classList.toggle('falando', falando.has(el.dataset.id)));
+  document.querySelectorAll('.av-vivo, .na-sala li').forEach((el) => el.classList.toggle('falando', falando.has(el.dataset.id)));
   requestAnimationFrame(loopFala);
 }
 function pararAnalisadores() {
