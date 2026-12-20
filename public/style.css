@@ -302,6 +302,27 @@ dialog::backdrop { background: #050800cc; backdrop-filter: blur(3px); }
 .principal.chat-recolhido .mensagens,
 .principal.chat-recolhido .form-msg { display: none; }
 
+/* ---------- Modo Reels ---------- */
+.faixa-reels {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 8px 12px; border-radius: 12px;
+  background: linear-gradient(90deg, #833ab4, #fd1d1d 55%, #fcb045); color: #fff; font-weight: 800;
+  box-shadow: 0 0 18px #fd1d1d55;
+}
+.faixa-reels span { flex: 1; }
+.perigo-btn { border: 0; border-radius: 10px; padding: 6px 12px; background: #000a; color: #fff; font-weight: 800; }
+.perigo-btn:hover { background: #000; }
+.tile.tela.reels { border-color: #fd1d1d; box-shadow: 0 0 0 2px #833ab4, 0 0 24px #fd1d1d66; }
+.reels-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.opcao-reels {
+  padding: 16px 8px; border-radius: 16px; border: 3px solid var(--borda); background: var(--fundo-1);
+  font-size: 15px; font-weight: 800; line-height: 1.6; transition: transform .12s, border-color .12s;
+}
+.opcao-reels:hover { transform: scale(1.04); border-color: var(--gosma); }
+.opcao-reels.escolhida { border-color: var(--gosma); background: #7fdc1f22; box-shadow: 0 0 16px #7fdc1f55; }
+.passo { margin: 0; font-size: 14px; color: var(--texto); }
+.primario:disabled { filter: grayscale(.8) brightness(.6); cursor: default; animation: none; }
+.controles button:disabled { opacity: .35; cursor: not-allowed; animation: none; }
+
 /* ---------- Vídeos ---------- */
 .grade { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); align-content: start; gap: 12px; }
 /* Com alguém transmitindo: a tela ocupa o espaço que sobrar e as câmeras viram uma faixa embaixo */
@@ -340,7 +361,7 @@ dialog::backdrop { background: #050800cc; backdrop-filter: blur(3px); }
   .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .membros { display: none; }
   .lateral { max-height: 42vh; }
-  #bt-tela.sem-suporte { display: none; }
+  #bt-tela.sem-suporte, #bt-reels.sem-suporte { display: none; }
   .canal .lapis { visibility: visible; }
 }
 @media (prefers-reduced-motion: reduce) {

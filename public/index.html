@@ -72,6 +72,7 @@
         <button id="bt-mic" title="Ligar/desligar microfone">🎤</button>
         <button id="bt-cam" title="Ligar/desligar câmera">📷</button>
         <button id="bt-tela" title="Compartilhar tela">🖥️</button>
+        <button id="bt-reels" title="Modo Reels (Instagram / TikTok)">📱</button>
         <button id="bt-sair" class="perigo" title="Sair da sala de voz">📞</button>
       </div>
     </div>
@@ -86,6 +87,10 @@
 
   <main class="principal">
     <section id="area-video" class="area-video" hidden>
+      <div id="faixa-reels" class="faixa-reels" hidden>
+        <span id="faixa-reels-texto"></span>
+        <button id="bt-reels-sair" type="button" class="perigo-btn" hidden>Sair do Modo Reels</button>
+      </div>
       <div id="grade" class="grade" title="Clique duas vezes num vídeo para ver em tela cheia"></div>
     </section>
     <section class="chat">
@@ -124,6 +129,20 @@
     <label class="linha"><input type="checkbox" id="chk-sons"> Sons de pum ao entrar e sair da call</label>
     <p class="sub">Se os nomes não aparecerem, entre numa sala de voz uma vez e permita o acesso.</p>
     <button class="primario">Fechar</button>
+  </form>
+</dialog>
+
+<dialog id="dlg-reels">
+  <form method="dialog" class="cartao">
+    <h2 class="titulo-gosma">📱 Modo Reels</h2>
+    <p class="passo"><b>1.</b> Escolha o app. Ele abre numa aba nova: entre na sua conta lá e deixe nos Reels / Para Você.</p>
+    <div class="reels-opcoes">
+      <button type="button" class="opcao-reels" data-plat="instagram">📸<br>Instagram</button>
+      <button type="button" class="opcao-reels" data-plat="tiktok">🎵<br>TikTok</button>
+    </div>
+    <p class="passo"><b>2.</b> Volte para esta aba e clique em <b>Começar</b>. Na janela do navegador, escolha a <b>guia do <span class="nome-plat">app</span></b> e deixe marcado <b>"Compartilhar áudio da guia"</b>.</p>
+    <button type="button" id="bt-reels-comecar" class="primario" disabled>▶ Começar transmissão</button>
+    <button class="secundario">Cancelar</button>
   </form>
 </dialog>
 

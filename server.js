@@ -151,6 +151,10 @@ function avancarMusica(canal) {
   const e = estadoMusica(canal);
   tocarItem(canal, e.fila.shift() || null);
 }
+// ---------- Modo Reels (uma pessoa por sala de voz) ----------
+const reels = new Map(); // canal -> { dono, nome, plataforma }
+const enviarReels = (canal) => io.to(canal).emit('reels', { canal, ...(reels.get(canal) || { dono: null }) });
+
 const enviarMusica = (canal) => io.to(canal).emit('musica', { canal, ...estadoMusica(canal) });
 
 const chaveAvatar = (nome) => Buffer.from(String(nome).toLowerCase(), 'utf8').toString('hex');
@@ -378,8 +382,31 @@ io.on('connection', (socket) => {
     enviarMusica(eu.voz);
   });
 
+  socket.on('reels-iniciar', (plataforma, cb) => {
+    const responder = typeof cb === 'function' ? cb : () => {};
+    if (!eu.voz) return responder({ ok: false, motivo: 'Entre numa sala de voz primeiro.' });
+    const atual = reels.get(eu.voz);
+    if (atual && atual.dono !== socket.id) return responder({ ok: false, motivo: `${atual.nome} já está no Modo Reels nessa sala.` });
+    const plat = plataforma === 'tiktok' ? 'TikTok' : 'Instagram';
+    reels.set(eu.voz, { dono: socket.id, nome: eu.nome, plataforma: plat });
+    io.to(eu.voz).emit('aviso', `📱 ${eu.nome} entrou no Modo Reels (${plat})`);
+    enviarReels(eu.voz);
+    responder({ ok: true });
+  });
+
+  function pararReels() {
+    if (!eu.voz) return;
+    const atual = reels.get(eu.voz);
+    if (!atual || atual.dono !== socket.id) return;
+    reels.delete(eu.voz);
+    io.to(eu.voz).emit('aviso', `📱 ${eu.nome} saiu do Modo Reels`);
+    enviarReels(eu.voz);
+  }
+  socket.on('reels-parar', pararReels);
+
   function sairVoz() {
     if (!eu.voz) return;
+    pararReels();
     socket.to(eu.voz).emit('par-saiu', socket.id);
     socket.leave(eu.voz);
     const sala = eu.voz;
@@ -400,6 +427,7 @@ io.on('connection', (socket) => {
     socket.join(canal);
     socket.emit('pares', pares);
     socket.emit('musica', { canal, ...estadoMusica(canal) });
+    socket.emit('reels', { canal, ...(reels.get(canal) || { dono: null }) });
     enviarUsuarios();
   });
 

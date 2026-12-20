@@ -19,6 +19,9 @@ const historico = {};
 const naoLidas = {};
 let avatares = {}; // chave (apelido em hex) -> versão
 let figurinhas = [];
+let reelsAtual = { dono: null };   // quem está no Modo Reels na minha sala
+let meuReels = false;              // a minha transmissão de tela é o Modo Reels?
+let plataformaEscolhida = null;
 let membrosVozAntes = { sala: null, ids: new Set() };
 
 // Mídia local
@@ -128,6 +131,13 @@ function conectar(nome, senha) {
     desenharFigurinhas();
   });
   socket.on('aviso', (t) => aviso(String(t)));
+  socket.on('reels', (r) => {
+    if (r.canal !== canalVoz) return;
+    reelsAtual = r;
+    if (meuReels && r.dono !== eu) encerrarReelsLocal();
+    atualizarPainel();
+    desenharVideos();
+  });
   socket.on('musica', (m) => { if (m.canal === canalVoz) { musica = m; sincronizarMusica(); } });
   socket.on('connect', acertarRelogio);
 
@@ -796,6 +806,8 @@ function sairVoz(avisarServidor = true) {
   micStream = camStream = telaStream = null;
   canalVoz = null;
   musica = null;
+  meuReels = false;
+  reelsAtual = { dono: null };
   sincronizarMusica();
   pararAnalisadores();
   atualizarPainel();
@@ -874,6 +886,10 @@ function pararTela() {
   if (!telaStream) return;
   telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
   telaStream = null;
+  if (meuReels) {
+    meuReels = false;
+    if (socket && socket.connected) socket.emit('reels-parar');
+  }
   enviarEstado();
   atualizarPainel();
   desenharVideos();
@@ -888,12 +904,100 @@ function atualizarPainel() {
   mic.textContent = mudo ? '🔇' : '🎤';
   mic.className = mudo ? 'desligado' : '';
   $('#bt-cam').className = camStream ? 'ligado' : '';
-  $('#bt-tela').className = (telaStream ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
+  $('#bt-tela').className = (telaStream && !meuReels ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
+  const btReels = $('#bt-reels');
+  const outroNoReels = reelsAtual.dono && reelsAtual.dono !== eu;
+  btReels.className = (meuReels ? 'ligado' : '') + (temTela ? '' : ' sem-suporte');
+  btReels.disabled = !!outroNoReels;
+  btReels.title = outroNoReels ? `${reelsAtual.nome} está no Modo Reels` : meuReels ? 'Sair do Modo Reels' : 'Modo Reels (Instagram / TikTok)';
+  const faixa = $('#faixa-reels');
+  faixa.hidden = !reelsAtual.dono;
+  if (reelsAtual.dono) {
+    $('#faixa-reels-texto').textContent = reelsAtual.dono === eu
+      ? `📱 Você está transmitindo o ${reelsAtual.plataforma} para a sala`
+      : `📱 ${reelsAtual.nome} está no Modo Reels (${reelsAtual.plataforma})`;
+    $('#bt-reels-sair').hidden = reelsAtual.dono !== eu;
+  }
 }
 
 $('#bt-mic').onclick = alternarMic;
 $('#bt-cam').onclick = alternarCam;
-$('#bt-tela').onclick = alternarTela;
+$('#bt-tela').onclick = () => { if (meuReels) return aviso('Saia do Modo Reels antes de compartilhar a tela.'); alternarTela(); };
+
+// ---------- Modo Reels ----------
+const URL_REELS = { instagram: 'https://www.instagram.com/reels/', tiktok: 'https://www.tiktok.com/foryou' };
+
+$('#bt-reels').onclick = () => {
+  if (meuReels) return pararTela();
+  if (!temTela) return aviso('O Modo Reels só funciona no Chrome ou Edge do computador.');
+  if (reelsAtual.dono && reelsAtual.dono !== eu) return aviso(`${reelsAtual.nome} já está no Modo Reels.`);
+  plataformaEscolhida = null;
+  document.querySelectorAll('.opcao-reels').forEach((b) => b.classList.remove('escolhida'));
+  $('#bt-reels-comecar').disabled = true;
+  document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = 'app'));
+  $('#dlg-reels').showModal();
+};
+document.querySelectorAll('.opcao-reels').forEach((b) => {
+  b.onclick = () => {
+    plataformaEscolhida = b.dataset.plat;
+    document.querySelectorAll('.opcao-reels').forEach((x) => x.classList.toggle('escolhida', x === b));
+    document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = plataformaEscolhida === 'tiktok' ? 'TikTok' : 'Instagram'));
+    $('#bt-reels-comecar').disabled = false;
+    window.open(URL_REELS[plataformaEscolhida], '_blank');
+  };
+});
+
+$('#bt-reels-comecar').onclick = async () => {
+  if (!plataformaEscolhida || !canalVoz) return;
+  let s;
+  try {
+    s = await navigator.mediaDevices.getDisplayMedia({
+      video: { displaySurface: 'browser', frameRate: { ideal: 30, max: 60 }, height: { ideal: 1080 } },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+      preferCurrentTab: false,
+      selfBrowserSurface: 'exclude',
+      surfaceSwitching: 'include',
+      systemAudio: 'exclude',
+    });
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') aviso('Não consegui começar a transmissão (' + e.name + ').');
+    return;
+  }
+  // garante a vaga (só uma pessoa por sala)
+  const resposta = await new Promise((ok) =>
+    socket.timeout(5000).emit('reels-iniciar', plataformaEscolhida, (err, r) => ok(err ? { ok: false, motivo: 'O servidor não respondeu.' } : r)));
+  if (!resposta.ok || !canalVoz) {
+    s.getTracks().forEach((t) => t.stop());
+    aviso(resposta.motivo || 'Não deu para entrar no Modo Reels.');
+    return;
+  }
+  if (!s.getAudioTracks().length) aviso('Sem áudio: da próxima vez, marque "Compartilhar áudio da guia".');
+  $('#dlg-reels').close();
+  if (telaStream) pararTela();
+  meuReels = true;
+  telaStream = s;
+  const video = telaStream.getVideoTracks()[0];
+  if (video) {
+    video.contentHint = 'motion';
+    video.addEventListener('ended', pararTela);
+  }
+  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
+  enviarEstado();
+  atualizarPainel();
+  desenharVideos();
+};
+$('#bt-reels-sair').onclick = () => pararTela();
+
+// o servidor tirou a minha vaga (ex.: reconexão): para a transmissão
+function encerrarReelsLocal() {
+  if (!meuReels) return;
+  meuReels = false;
+  if (telaStream) {
+    telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
+    telaStream = null;
+    enviarEstado();
+  }
+}
 $('#bt-sair').onclick = () => sairVoz();
 
 // ================= Conexões WebRTC (uma por amigo) =================
@@ -1065,8 +1169,13 @@ function desenharVideos() {
         const s = souEu ? telaStream : par?.streams.get(telaId);
         const chave = 's:' + u.id;
         desejados.add(chave);
-        atualizarTile(obter(chave, () => novoTile('tela')), {
-          nome: u.nome, rotulo: u.nome + ' — tela', stream: s, mutar: souEu, carregando: !s, ordem: 0,
+        const eReels = reelsAtual.dono === u.id;
+        const tileTela = obter(chave, () => novoTile('tela'));
+        tileTela.classList.toggle('reels', eReels);
+        atualizarTile(tileTela, {
+          nome: u.nome,
+          rotulo: eReels ? `📱 ${u.nome} — ${reelsAtual.plataforma}` : u.nome + ' — tela',
+          stream: s, mutar: souEu, carregando: !s, ordem: 0,
         });
       }
 
