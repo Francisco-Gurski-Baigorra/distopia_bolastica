@@ -1,17 +1,9 @@
 {
   "nomeDoServidor": "Distopia Bolastica",
-  "senha": "troque-esta-senha",
   "porta": 3000,
   "canaisDeTexto": ["geral", "jogos", "memes"],
   "canaisDeVoz": ["Sala 1", "Sala 2", "Jogando"],
   "mensagensGuardadasPorCanal": 300,
-  "email": {
-    "servidor": "smtp.gmail.com",
-    "porta": 465,
-    "usuario": "",
-    "senha": "",
-    "remetente": ""
-  },
   "turn": {
     "urls": "",
     "username": "",

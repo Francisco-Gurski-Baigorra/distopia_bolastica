@@ -20,74 +20,31 @@
     <h1 class="titulo nome-servidor">Distopia Bolastica</h1>
 
     <form id="form-entrar" class="form-conta" data-modo="entrar">
-      <p class="sub">Entre na sua conta.</p>
-      <label>E-mail ou usuário
-        <input id="in-login" data-campo="login" maxlength="120" required autocomplete="username">
+      <p class="sub">Entre com o seu usuário e a sua senha.</p>
+      <label>Usuário
+        <input id="in-usuario" data-campo="usuario" maxlength="24" required autocomplete="username" autocapitalize="off" spellcheck="false">
       </label>
       <label>Senha
         <span class="campo-senha"><input id="in-senha" data-campo="senha" type="password" maxlength="200" required autocomplete="current-password"><button type="button" class="ver-senha" title="Mostrar a senha" tabindex="-1"><svg class="ic"><use href="/icones.svg#i-eye"/></svg></button></span>
       </label>
       <button type="submit" class="primario"><svg class="ic"><use href="/icones.svg#i-log-in"/></svg> Entrar</button>
-      <div class="links-conta">
-        <button type="button" class="link" data-ir="esqueci">Esqueci minha senha</button>
-        <button type="button" class="link" data-ir="cadastrar">Criar conta</button>
-      </div>
+      <button type="button" class="secundario" data-ir="cadastrar"><svg class="ic"><use href="/icones.svg#i-user-round-plus"/></svg> Criar conta</button>
+      <p class="dica-login">Esqueceu a senha? Peça para o dono do servidor criar uma nova para você.</p>
     </form>
 
     <form id="form-cadastrar" class="form-conta" data-modo="cadastrar" hidden>
-      <p class="sub">Crie sua conta. O nome de usuário é como todo mundo vai te ver.</p>
+      <p class="sub">Escolha o seu nome de usuário (é como todo mundo vai te ver) e uma senha.</p>
       <label>Nome de usuário
-        <input id="cad-usuario" data-campo="usuario" maxlength="24" required autocomplete="nickname">
+        <input id="cad-usuario" data-campo="usuario" maxlength="24" required autocomplete="username" spellcheck="false">
       </label>
-      <label>E-mail <small class="dica-campo">para recuperar a senha</small>
-        <input id="cad-email" data-campo="email" type="email" maxlength="120" required autocomplete="email">
-      </label>
-      <label>Senha <small class="dica-campo">pelo menos 6 caracteres</small>
-        <span class="campo-senha"><input id="cad-senha" data-campo="senha" type="password" minlength="6" maxlength="200" required autocomplete="new-password"><button type="button" class="ver-senha" title="Mostrar a senha" tabindex="-1"><svg class="ic"><use href="/icones.svg#i-eye"/></svg></button></span>
+      <label>Senha <small class="dica-campo">pelo menos 4 caracteres</small>
+        <span class="campo-senha"><input id="cad-senha" data-campo="senha" type="password" minlength="4" maxlength="200" required autocomplete="new-password"><button type="button" class="ver-senha" title="Mostrar a senha" tabindex="-1"><svg class="ic"><use href="/icones.svg#i-eye"/></svg></button></span>
       </label>
       <label>Repita a senha
         <input id="cad-senha2" type="password" maxlength="200" required autocomplete="new-password">
       </label>
-      <label>Senha do grupo <small class="dica-campo">quem te chamou sabe</small>
-        <span class="campo-senha"><input id="cad-convite" data-campo="convite" type="password" maxlength="200" required autocomplete="off"><button type="button" class="ver-senha" title="Mostrar a senha" tabindex="-1"><svg class="ic"><use href="/icones.svg#i-eye"/></svg></button></span>
-      </label>
       <button type="submit" class="primario"><svg class="ic"><use href="/icones.svg#i-user-round-plus"/></svg> Criar conta</button>
-      <div class="links-conta">
-        <button type="button" class="link" data-ir="entrar">Já tenho conta</button>
-      </div>
-    </form>
-
-    <form id="form-esqueci" class="form-conta" data-modo="esqueci" hidden>
-      <p class="sub">Digite o e-mail ou o usuário da sua conta. Vamos mandar um código para o seu e-mail.</p>
-      <label>E-mail ou usuário
-        <input id="esq-login" data-campo="login" maxlength="120" required autocomplete="username">
-      </label>
-      <button type="submit" class="primario"><svg class="ic"><use href="/icones.svg#i-mail"/></svg> Mandar código</button>
-      <div class="links-conta">
-        <button type="button" class="link" data-ir="entrar">Voltar</button>
-        <button type="button" class="link" data-ir="redefinir">Já tenho um código</button>
-      </div>
-    </form>
-
-    <form id="form-redefinir" class="form-conta" data-modo="redefinir" hidden>
-      <p class="sub">Digite o código que chegou no seu e-mail e escolha uma senha nova.</p>
-      <label>E-mail ou usuário
-        <input id="red-login" data-campo="login" maxlength="120" required autocomplete="username">
-      </label>
-      <label>Código
-        <input id="red-codigo" data-campo="codigo" class="campo-codigo" inputmode="numeric" maxlength="6" pattern="[0-9 ]*" required autocomplete="one-time-code" placeholder="000000">
-      </label>
-      <label>Senha nova
-        <span class="campo-senha"><input id="red-senha" data-campo="senha" type="password" minlength="6" maxlength="200" required autocomplete="new-password"><button type="button" class="ver-senha" title="Mostrar a senha" tabindex="-1"><svg class="ic"><use href="/icones.svg#i-eye"/></svg></button></span>
-      </label>
-      <label>Repita a senha nova
-        <input id="red-senha2" type="password" maxlength="200" required autocomplete="new-password">
-      </label>
-      <button type="submit" class="primario"><svg class="ic"><use href="/icones.svg#i-key-round"/></svg> Trocar senha e entrar</button>
-      <div class="links-conta">
-        <button type="button" class="link" data-ir="esqueci">Pedir outro código</button>
-        <button type="button" class="link" data-ir="entrar">Voltar</button>
-      </div>
+      <button type="button" class="link" data-ir="entrar">Já tenho conta</button>
     </form>
 
     <div class="form-conta" data-modo="conectando" hidden>
@@ -150,6 +107,7 @@
       <div class="conectado">
         <span class="sinal-voz"><svg class="ic"><use href="/icones.svg#i-audio-lines"/></svg></span>
         <div class="conectado-textos"><b>Voz conectada</b><small id="voz-nome"></small></div>
+        <button id="bt-volumes" class="bt-icone" type="button" title="Volume da galera (só para você)"><svg class="ic"><use href="/icones.svg#i-sliders-horizontal"/></svg></button>
         <button id="bt-soundboard" class="bt-icone" type="button" title="Soundboard (sons para a call)"><svg class="ic"><use href="/icones.svg#i-drum"/></svg></button>
       </div>
       <div id="aviso-ptt" class="aviso-ptt" hidden><svg class="ic"><use href="/icones.svg#i-keyboard"/></svg> Segure <b id="tecla-ptt-nome">V</b> para falar</div>
@@ -255,6 +213,13 @@
   <div id="grade-soundboard" class="grade-soundboard"></div>
 </div>
 
+<!-- Volume de cada pessoa (só para você) -->
+<div id="painel-volumes" class="painel-volumes" hidden>
+  <div class="painel-titulo"><b class="titulo">Volume da galera</b><span class="sub">Muda só para você. Os outros continuam ouvindo normal.</span></div>
+  <div id="lista-volumes" class="lista-volumes"></div>
+</div>
+<datalist id="marcas-volume"><option value="100"></option></datalist>
+
 <!-- Cartão de uma pessoa -->
 <div id="cartao-usuario" class="cartao-usuario" hidden></div>
 
@@ -328,7 +293,6 @@
     <div class="aba-conteudo" data-aba="conta" hidden>
       <div class="conta-dados">
         <div><span class="det-rotulo">Usuário</span><b id="conta-usuario"></b></div>
-        <div><span class="det-rotulo">E-mail</span><b id="conta-email"></b></div>
         <div><span class="det-rotulo">Conta criada em</span><b id="conta-criada"></b></div>
       </div>
       <details class="conta-bloco">
@@ -338,12 +302,6 @@
         <label>Repita a senha nova <input type="password" id="ts-nova2" maxlength="200" autocomplete="new-password"></label>
         <button type="button" id="bt-trocar-senha" class="primario mini">Trocar senha</button>
         <small class="dica-campo">Trocar a senha desconecta a sua conta dos outros aparelhos.</small>
-      </details>
-      <details class="conta-bloco">
-        <summary><svg class="ic"><use href="/icones.svg#i-mail"/></svg> Trocar e-mail</summary>
-        <label>E-mail novo <input type="email" id="te-email" maxlength="120" autocomplete="email"></label>
-        <label>Sua senha <input type="password" id="te-senha" maxlength="200" autocomplete="current-password"></label>
-        <button type="button" id="bt-trocar-email" class="primario mini">Trocar e-mail</button>
       </details>
       <p id="conta-msg" class="conta-msg" role="status"></p>
       <button type="button" id="bt-sair-conta" class="perigo-btn"><svg class="ic"><use href="/icones.svg#i-log-out"/></svg> Sair da conta</button>

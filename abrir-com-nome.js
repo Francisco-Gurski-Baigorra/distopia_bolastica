@@ -113,7 +113,8 @@ async function abrir(tentativa = 0) {
     console.log('   Na primeira vez, o site loca.lt mostra uma página pedindo');
     console.log('   uma "Tunnel Password". É só eles digitarem:');
     console.log(`\n      ${senha || '(abra https://loca.lt/mytunnelpassword neste computador para ver)'}\n`);
-    console.log('   Depois disso, entram com a senha normal do servidor.');
+    console.log('   Depois disso, cada um entra com o usuário e a senha dele');
+    console.log('   (na primeira vez, clica em "Criar conta").');
     console.log('  =============================================================\n');
     console.log('  Deixe esta janela aberta. Para encerrar, feche ela.');
     const vagas = info.max_conn_count || 10;

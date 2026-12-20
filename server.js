@@ -66,7 +66,7 @@ function importarDadosAntigos() {
 importarDadosAntigos();
 
 // ---------- Configuração ----------
-// Quem baixar do GitHub não recebe o configuracao.json (ele tem a senha).
+// Quem baixar do GitHub não recebe o configuracao.json (cada servidor tem o seu).
 // Se ele sumiu (ex.: a pasta do programa foi apagada), volta a cópia guardada na pasta de dados;
 // se nunca existiu, cria um a partir do exemplo.
 const ARQ_EXEMPLO = path.join(PASTA, 'configuracao.exemplo.json');
@@ -74,10 +74,10 @@ if (!fs.existsSync(ARQ_CONFIG)) {
   try {
     if (fs.existsSync(ARQ_CONFIG_COPIA)) {
       fs.copyFileSync(ARQ_CONFIG_COPIA, ARQ_CONFIG);
-      console.log('  Recuperei o seu configuracao.json (senha, canais e e-mail) da pasta de dados.');
+      console.log('  Recuperei o seu configuracao.json (nome do servidor e canais) da pasta de dados.');
     } else if (fs.existsSync(ARQ_EXEMPLO)) {
       fs.copyFileSync(ARQ_EXEMPLO, ARQ_CONFIG);
-      console.log('  Criei o configuracao.json. Abra ele e troque a senha!');
+      console.log('  Criei o configuracao.json (dá para mudar o nome do servidor e os canais nele).');
     }
   } catch (e) { /* segue com os padrões */ }
 }
@@ -99,13 +99,11 @@ function lerConfig() {
   }
   return {
     nome: process.env.NOME_SERVIDOR || c.nomeDoServidor || 'Distopia Bolastica',
-    senha: String(process.env.SENHA || c.senha || 'troque-esta-senha'),
     porta: Number(process.env.PORT || c.porta || 3000),
     canaisTexto: lista(c.canaisDeTexto, ['geral', 'jogos']),
     canaisVoz: lista(c.canaisDeVoz, ['Sala 1', 'Sala 2']),
     maxHistorico: Number(c.mensagensGuardadasPorCanal || 300),
     turn,
-    email: c.email && typeof c.email === 'object' ? c.email : null,
     lido: Object.keys(c).length > 0,
   };
 }
@@ -284,19 +282,16 @@ app.use(express.static(path.join(PASTA, 'public')));
 app.use('/avatares', express.static(PASTA_AVATARES, { maxAge: '365d' }));
 app.use('/figurinhas', express.static(PASTA_FIGURINHAS, { maxAge: '365d' }));
 app.use('/imagens', express.static(PASTA_IMAGENS, { maxAge: '365d' }));
-// ---------- E-mail e contas ----------
-const email = require('./email')(cfg.email, () => cfg.nome);
-const contas = require('./contas')({
-  pastaDados: PASTA_DADOS, senhaDoGrupo: () => cfg.senha, lerJson, salvarJson, email, nomeServidor: () => cfg.nome,
-});
+// ---------- Contas (nome de usuário e senha) ----------
+const contas = require('./contas')({ pastaDados: PASTA_DADOS, lerJson, salvarJson });
 app.use('/api/contas', contas.rotas);
 
 const servidor = http.createServer(app);
 const io = new Server(servidor, { maxHttpBufferSize: 4e6 });
 
 // ---------- Contas ----------
-// Cada pessoa tem conta (e-mail, usuário e senha). O navegador guarda um "token" de sessão
-// e manda ele ao conectar. A senha do grupo só é pedida na hora de criar a conta.
+// Cada pessoa tem conta (nome de usuário e senha). O navegador guarda um "token" de sessão
+// e manda ele ao conectar.
 io.use((socket, next) => {
   const { token } = socket.handshake.auth || {};
   const sessao = contas.validarSessao(token);
@@ -306,7 +301,7 @@ io.use((socket, next) => {
   socket.data.hashSessao = sessao.hashSessao;
   next();
 });
-// trocou a senha (ou usou o código): derruba a conta dos outros lugares
+// trocou a senha: derruba a conta dos outros lugares
 contas.quandoEncerrar((contaId, menosEsta) => {
   for (const s of io.sockets.sockets.values()) {
     if (s.data.contaId === contaId && s.data.hashSessao !== menosEsta) {
@@ -395,10 +390,6 @@ io.on('connection', (socket) => {
   socket.on('trocar-senha', async (d, cb) => {
     if (typeof cb !== 'function') return;
     cb(await contas.trocarSenha(socket.data.contaId, socket.data.hashSessao, d && d.atual, d && d.nova));
-  });
-  socket.on('trocar-email', async (d, cb) => {
-    if (typeof cb !== 'function') return;
-    cb(await contas.trocarEmail(socket.data.contaId, d && d.senha, d && d.email));
   });
   socket.on('sair-conta', (cb) => {
     contas.sairDaSessao(socket.data.hashSessao);
@@ -704,23 +695,42 @@ io.on('connection', (socket) => {
 // ---------- Comandos na janela preta (só o dono do servidor tem acesso) ----------
 if (process.stdin.isTTY) {
   const rl = require('readline').createInterface({ input: process.stdin });
-  rl.on('line', (linha) => {
-    const [cmd, ...resto] = linha.trim().split(/\s+/);
-    const alvo = resto.join(' ');
+  rl.on('line', async (linha) => {
+    const partes = linha.trim().split(/\s+/);
+    const cmd = (partes.shift() || '').toLowerCase();
+    const alvo = partes.join(' ');
     if (!cmd) return;
     if (cmd === 'ajuda') {
-      console.log('  Comandos: contas | codigo <usuário ou e-mail> | apagar <usuário ou e-mail> | pasta');
+      console.log('  Comandos:');
+      console.log('    contas                         mostra todas as contas');
+      console.log('    nova-senha <usuário> <senha>   troca a senha de alguém que esqueceu');
+      console.log('    apagar <usuário>               apaga uma conta');
+      console.log('    fechar-cadastro                ninguém mais consegue criar conta');
+      console.log('    abrir-cadastro                 volta a deixar criar conta');
+      console.log('    pasta                          mostra onde ficam os dados');
     } else if (cmd === 'contas') {
       const lista = contas.listar();
       console.log(`  ${lista.length} conta(s):`);
-      for (const c of lista) console.log(`   - ${c.usuario}  <${c.email}>  criada em ${new Date(c.criada).toLocaleDateString('pt-BR')}`);
-    } else if (cmd === 'codigo') {
-      const r = alvo && contas.gerarCodigo(alvo);
-      if (r) console.log(`  >>> CÓDIGO PARA ${r.usuario.toUpperCase()} TROCAR A SENHA: ${r.codigo}  (vale ${r.minutos} minutos)`);
-      else console.log('  Não achei essa conta. Use: codigo <usuário ou e-mail>');
+      for (const c of lista) {
+        const ultima = c.ultimoLogin ? new Date(c.ultimoLogin).toLocaleString('pt-BR') : 'nunca';
+        console.log(`   - ${c.usuario}  (criada em ${new Date(c.criada).toLocaleDateString('pt-BR')}, último login: ${ultima})`);
+      }
+      console.log(`  Cadastro de contas novas: ${contas.cadastro() ? 'aberto' : 'fechado'}`);
+    } else if (cmd === 'nova-senha') {
+      const senha = partes.pop();
+      const usuario = partes.join(' ');
+      if (!usuario || !senha) return console.log('  Use: nova-senha <usuário> <senha nova>   (ex.: nova-senha Zé banana123)');
+      const r = await contas.definirSenha(usuario, senha);
+      console.log(r.ok ? `  Pronto! A senha de ${r.usuario} agora é: ${senha}` : '  ' + r.erro);
     } else if (cmd === 'apagar') {
       const nome = alvo && contas.apagar(alvo);
-      console.log(nome ? `  Conta de ${nome} apagada (a pessoa pode criar de novo).` : '  Não achei essa conta. Use: apagar <usuário ou e-mail>');
+      console.log(nome ? `  Conta de ${nome} apagada. Se a pessoa criar de novo com o mesmo nome, as horas e a foto voltam.` : '  Não achei essa conta. Use: apagar <usuário>');
+    } else if (cmd === 'fechar-cadastro') {
+      contas.cadastro(false);
+      console.log('  Cadastro fechado: ninguém mais consegue criar conta (quem já tem conta entra normal).');
+    } else if (cmd === 'abrir-cadastro') {
+      contas.cadastro(true);
+      console.log('  Cadastro aberto: quem tiver o link consegue criar conta.');
     } else if (cmd === 'pasta') {
       console.log('  Pasta de dados: ' + PASTA_DADOS);
     } else {
@@ -737,18 +747,7 @@ servidor.listen(cfg.porta, () => {
   console.log(`     ${PASTA_DADOS}`);
   console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos"');
   console.log('  (ou o "2b-link-com-nome", que cria https://distopia-bolastica.loca.lt).');
-  console.log(`  Contas criadas: ${contas.total()}  (digite "ajuda" aqui para ver os comandos)`);
-  if (email.problema()) console.log('  E-mail: ' + email.problema());
-  else if (email.configurado()) {
-    email.testar()
-      .then(() => console.log('  E-mail do "esqueci a senha": funcionando.'))
-      .catch((e) => console.log('  E-mail do "esqueci a senha": NÃO funcionou (' + e.message + '). Confira o e-mail e a senha de app no configuracao.json.'));
-  } else {
-    console.log('  E-mail ainda não configurado: os códigos de "esqueci a senha" aparecem nesta janela.');
-  }
-  if (cfg.senha === 'troque-esta-senha') {
-    console.log('');
-    console.log('  ATENÇÃO: troque a senha no arquivo configuracao.json antes de chamar os amigos!');
-  }
+  console.log(`  Contas criadas: ${contas.total()}. Cadastro de contas novas: ${contas.cadastro() ? 'aberto' : 'fechado'}.`);
+  console.log('  Digite "ajuda" aqui para ver os comandos do dono (trocar senha de alguém, fechar o cadastro...).');
   console.log('');
 });

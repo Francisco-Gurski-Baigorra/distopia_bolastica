@@ -38,13 +38,7 @@ function modoLogin(modo, manterMensagens) {
   if (primeiro && !primeiro.value) setTimeout(() => primeiro.focus(), 30);
 }
 document.querySelectorAll('#tela-login [data-ir]').forEach((b) => {
-  b.onclick = () => {
-    if (b.dataset.ir === 'esqueci' || b.dataset.ir === 'redefinir') {
-      const login = $('#in-login').value.trim() || $('#esq-login').value.trim();
-      if (login) { $('#esq-login').value = login; if (!$('#red-login').value) $('#red-login').value = login; }
-    }
-    modoLogin(b.dataset.ir);
-  };
+  b.onclick = () => modoLogin(b.dataset.ir);
 });
 // botão de olho para mostrar a senha
 document.querySelectorAll('.ver-senha').forEach((b) => {
@@ -96,14 +90,14 @@ function entrarComToken(token) {
   conectar(token);
 }
 
-$('#in-login').value = guardar.get('login') || '';
+$('#in-usuario').value = guardar.get('usuario') || '';
 $('#form-entrar').addEventListener('submit', (ev) => {
   ev.preventDefault();
   Som.contexto(); // libera o áudio com o clique
   enviarFormConta(ev.target, async () => {
-    const login = $('#in-login').value.trim();
-    const d = await apiConta('entrar', { login, senha: $('#in-senha').value });
-    guardar.set('login', login);
+    const usuario = $('#in-usuario').value.trim();
+    const d = await apiConta('entrar', { usuario, senha: $('#in-senha').value });
+    guardar.set('usuario', d.usuario);
     $('#in-senha').value = '';
     entrarComToken(d.token);
   });
@@ -117,38 +111,10 @@ $('#form-cadastrar').addEventListener('submit', (ev) => {
       e.campo = 'senha';
       throw e;
     }
-    const usuario = $('#cad-usuario').value.trim();
-    const d = await apiConta('cadastrar', { usuario, email: $('#cad-email').value.trim(), senha: $('#cad-senha').value, convite: $('#cad-convite').value });
-    guardar.set('login', d.usuario);
-    ['#cad-senha', '#cad-senha2', '#cad-convite'].forEach((id) => ($(id).value = ''));
-    entrarComToken(d.token);
-  });
-});
-$('#form-esqueci').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  enviarFormConta(ev.target, async () => {
-    const login = $('#esq-login').value.trim();
-    const d = await apiConta('esqueci', { login });
-    $('#red-login').value = login;
-    modoLogin('redefinir');
-    $('#ok-login').textContent = d.viaEmail
-      ? `Mandamos um código para ${d.destino}. Ele vale por ${d.minutos} minutos (olhe também no spam).`
-      : 'O e-mail ainda não foi configurado neste servidor: o código apareceu na janela preta do dono do servidor. Peça para ele.';
-    $('#red-codigo').focus();
-  });
-});
-$('#form-redefinir').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  Som.contexto();
-  enviarFormConta(ev.target, async () => {
-    if ($('#red-senha').value !== $('#red-senha2').value) {
-      const e = new Error('As duas senhas não estão iguais.');
-      e.campo = 'senha';
-      throw e;
-    }
-    const d = await apiConta('redefinir', { login: $('#red-login').value.trim(), codigo: $('#red-codigo').value, senha: $('#red-senha').value });
-    guardar.set('login', d.usuario);
-    ['#red-codigo', '#red-senha', '#red-senha2'].forEach((id) => ($(id).value = ''));
+    const d = await apiConta('cadastrar', { usuario: $('#cad-usuario').value.trim(), senha: $('#cad-senha').value });
+    guardar.set('usuario', d.usuario);
+    $('#in-usuario').value = d.usuario;
+    ['#cad-senha', '#cad-senha2'].forEach((id) => ($(id).value = ''));
     entrarComToken(d.token);
   });
 });
@@ -334,6 +300,8 @@ function iconesEstado(u) {
   else if (u.mudo) s.append(icone('mic-off', 'vermelho'));
   if (u.camId) s.append(icone('video'));
   if (u.telaId) s.append(textoSpan('AO VIVO', 'ao-vivo'));
+  const mv = window.marcaVolume ? marcaVolume(u) : null;
+  if (mv) s.append(mv);
   return s;
 }
 
@@ -889,6 +857,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   $('#painel-figs').hidden = true;
   $('#painel-soundboard').hidden = true;
+  $('#painel-volumes').hidden = true;
   $('#cartao-usuario').hidden = true;
   $('#visualizador').hidden = true;
 });
@@ -1034,17 +1003,16 @@ document.querySelectorAll('.ranking-opcoes .chip').forEach((b) => {
     desenharRanking(await pedirEstatisticas());
   };
 });
-// ----- Aba "Conta": e-mail, trocar senha, trocar e-mail e sair -----
+// ----- Aba "Conta": trocar senha e sair -----
 function carregarConta() {
   $('#conta-msg').textContent = '';
   $('#conta-msg').className = 'conta-msg';
   document.querySelectorAll('#dlg-perfil .conta-bloco').forEach((d) => (d.open = false));
-  ['#ts-atual', '#ts-nova', '#ts-nova2', '#te-email', '#te-senha'].forEach((id) => ($(id).value = ''));
+  ['#ts-atual', '#ts-nova', '#ts-nova2'].forEach((id) => ($(id).value = ''));
   if (!socket) return;
   socket.emit('conta-dados', (d) => {
     if (!d) return;
     $('#conta-usuario').textContent = d.usuario;
-    $('#conta-email').textContent = d.email;
     $('#conta-criada').textContent = new Date(d.criada).toLocaleDateString('pt-BR');
   });
 }
@@ -1062,19 +1030,6 @@ $('#bt-trocar-senha').onclick = () => {
     if (r && r.ok) {
       ['#ts-atual', '#ts-nova', '#ts-nova2'].forEach((id) => ($(id).value = ''));
       mensagemConta('Senha trocada! Os outros aparelhos vão precisar entrar de novo.', true);
-    } else mensagemConta((r && r.erro) || 'Não deu certo.');
-  });
-};
-$('#bt-trocar-email').onclick = () => {
-  const email = $('#te-email').value.trim(), senha = $('#te-senha').value;
-  if (!email || !senha) return mensagemConta('Preencha o e-mail novo e a sua senha.');
-  $('#bt-trocar-email').disabled = true;
-  socket.emit('trocar-email', { email, senha }, (r) => {
-    $('#bt-trocar-email').disabled = false;
-    if (r && r.ok) {
-      $('#conta-email').textContent = r.email;
-      ['#te-email', '#te-senha'].forEach((id) => ($(id).value = ''));
-      mensagemConta('E-mail trocado!', true);
     } else mensagemConta((r && r.erro) || 'Não deu certo.');
   });
 };
@@ -1136,6 +1091,7 @@ async function abrirCartao(nome, ancora) {
   est.append(textoSpan('Carregando...', 'sub'));
   c.append(est);
   if (u && u.id !== eu && u.voz && u.voz === canalVoz && window.controleVolumeUsuario) c.append(controleVolumeUsuario(nome));
+  else if (u && u.id !== eu && window.controleVolumeUsuario) c.append(textoSpan('Entre na mesma call que essa pessoa para mudar o volume dela.', 'sub dica-vol'));
   c.hidden = false;
   // posição perto do clique
   const r = ancora.getBoundingClientRect();

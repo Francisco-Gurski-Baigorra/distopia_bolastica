@@ -127,6 +127,7 @@ function sairVoz(avisarServidor = true) {
   if (window.sincronizarMusica) sincronizarMusica();
   pararAnalisadores();
   $('#painel-soundboard').hidden = true;
+  $('#painel-volumes').hidden = true;
   atualizarPainel();
   desenharCanais();
   desenharVideos();
@@ -535,6 +536,11 @@ function novoTile(tipo) {
       ev.preventDefault();
       if (d.dataset.nome) abrirCartao(d.dataset.nome, d);
     });
+    // botão de volume no canto do vídeo (só aparece nos outros, não em você)
+    const bv = botaoIcone('volume-2', '', 'bt-vol-tile', 'Volume desta pessoa (só para você)');
+    bv.addEventListener('click', (ev) => { ev.stopPropagation(); if (d.dataset.nome) abrirCartao(d.dataset.nome, bv); });
+    bv.addEventListener('dblclick', (ev) => ev.stopPropagation());
+    d.append(bv);
   }
   d.addEventListener('dblclick', () => {
     if (document.fullscreenElement) document.exitFullscreen();
@@ -586,6 +592,11 @@ function atualizarTile(t, o) {
   if (o.surdo) rot.append(icone('headphone-off', 'vermelho'));
   else if (o.mudo) rot.append(icone('mic-off', 'vermelho'));
   rot.append(textoSpan(o.rotulo));
+  const bv = t.querySelector('.bt-vol-tile');
+  if (bv) bv.hidden = !o.id || o.id === eu;
+  const u = o.id && o.id !== eu ? usuarios.find((x) => x.id === o.id) : null;
+  const m = u && !t.classList.contains('tela') ? marcaVolume(u) : null;
+  if (m) rot.append(m);
   t.querySelector('.carregando').hidden = !o.carregando;
   t.style.order = o.ordem;
 }
@@ -660,6 +671,8 @@ function desenharVideos() {
   }
   aplicarVolumesUsuarios();
   if (window.atualizarMiniCams) atualizarMiniCams();
+  // alguém entrou ou saiu com o painel de volumes aberto: atualiza a lista
+  if (!$('#painel-volumes').hidden && quemNaCall() !== assinaturaVolumes) desenharPainelVolumes();
 }
 
 // Câmeras ligadas na sala (para as miniaturas durante os jogos)
@@ -675,46 +688,195 @@ function camerasDaSala() {
 }
 
 // ---------- Volume de cada pessoa (só para você) ----------
+// ================= Volume de cada pessoa (só para você) =================
+// 100% = normal. Dá para abaixar quem está estourado ou aumentar (até 200%) quem fala baixinho.
+// Os outros da call não percebem nada: muda só no seu computador.
 function volumeUsuario(nome) {
-  const v = guardar.get('vol-user:' + nome);
-  return v === null ? 100 : Number(v);
+  const v = Number(guardar.get('vol-user:' + nome));
+  return Number.isFinite(v) && guardar.get('vol-user:' + nome) !== null ? Math.max(0, Math.min(200, v)) : 100;
 }
 const usuarioCalado = (nome) => guardar.get('mudo-user:' + nome) === 'sim';
-function aplicarVolumesUsuarios() {
+const volumeMexido = (nome) => usuarioCalado(nome) || volumeUsuario(nome) !== 100;
+
+const reforcos = new Map(); // elemento <audio> -> { src, ganho, stream } (para passar de 100%)
+let esperandoSom = false;
+function aplicarVolumesUsuarios(redesenharMarcas) {
+  const ctx = typeof Som !== 'undefined' && Som.contexto ? Som.contexto() : null;
   for (const a of document.querySelectorAll('#audios audio')) {
     const nome = a.dataset.nome;
-    a.volume = Math.max(0, Math.min(1, volumeUsuario(nome) / 100));
-    a.muted = surdo || usuarioCalado(nome);
+    const vol = volumeUsuario(nome);
+    const calado = surdo || usuarioCalado(nome) || vol === 0;
+    let r = reforcos.get(a);
+    if (r && r.stream !== a.srcObject) { desligarReforco(a); r = null; }
+    // o navegador às vezes deixa o som "pausado" até um clique; quando liberar, aplica de novo
+    if (vol > 100 && !calado && ctx && ctx.state !== 'running' && !esperandoSom) {
+      esperandoSom = true;
+      ctx.resume().catch(() => {}).finally(() => {
+        esperandoSom = false;
+        if (ctx.state === 'running') aplicarVolumesUsuarios();
+      });
+    }
+    // acima de 100% o som passa por um amplificador; o <audio> fica mudo mas continua tocando
+    if (vol > 100 && !calado && a.srcObject && ctx && ctx.state === 'running') {
+      try {
+        if (!r) {
+          const src = ctx.createMediaStreamSource(a.srcObject);
+          const ganho = ctx.createGain();
+          // limitador: aumenta quem fala baixo sem deixar o som estourar
+          const limite = ctx.createDynamicsCompressor();
+          limite.threshold.value = -6;
+          limite.knee.value = 6;
+          limite.ratio.value = 20;
+          limite.attack.value = 0.003;
+          limite.release.value = 0.25;
+          src.connect(ganho).connect(limite).connect(ctx.destination);
+          r = { src, ganho, limite, stream: a.srcObject };
+          reforcos.set(a, r);
+        }
+        r.ganho.gain.value = vol / 100;
+        a.volume = 1;
+        a.muted = true;
+        continue;
+      } catch { desligarReforco(a); }
+    }
+    if (r) desligarReforco(a);
+    a.volume = Math.max(0, Math.min(1, vol / 100));
+    a.muted = calado;
   }
+  for (const a of [...reforcos.keys()]) if (!a.isConnected) desligarReforco(a);
   for (const [chave, t] of tiles) if (chave.startsWith('s:') && !t.querySelector('.vol-tela').hidden) aplicarVolumeTela(t);
+  if (redesenharMarcas) atualizarMarcasVolume();
 }
-function controleVolumeUsuario(nome) {
+function desligarReforco(a) {
+  const r = reforcos.get(a);
+  if (!r) return;
+  try { r.src.disconnect(); r.ganho.disconnect(); r.limite.disconnect(); } catch { /* ok */ }
+  reforcos.delete(a);
+}
+// o navegador só libera o amplificador depois de um clique na página
+document.addEventListener('pointerdown', () => setTimeout(() => aplicarVolumesUsuarios(), 50), { once: true });
+
+function mudarVolumeUsuario(nome, valor) {
+  guardar.set('vol-user:' + nome, String(Math.round(valor)));
+  if (valor > 0 && usuarioCalado(nome)) guardar.set('mudo-user:' + nome, 'nao');
+  aplicarVolumesUsuarios(true);
+}
+function alternarCalarUsuario(nome) {
+  guardar.set('mudo-user:' + nome, usuarioCalado(nome) ? 'nao' : 'sim');
+  aplicarVolumesUsuarios(true);
+}
+
+// Controle com a barrinha (usado no cartão da pessoa e no painel "Volume da galera")
+function controleVolumeUsuario(nome, compacto) {
   const caixa = document.createElement('div');
-  caixa.className = 'cartao-u-volume';
-  const rotulo = textoSpan('Volume da voz (só para você)', 'sub');
+  caixa.className = 'cartao-u-volume' + (compacto ? ' compacto' : '');
+  caixa.dataset.nome = nome;
+  if (!compacto) caixa.append(textoSpan('Volume da voz (só para você)', 'sub'));
   const linha = document.createElement('div');
   linha.className = 'linha-volume';
-  const bt = botaoIcone(usuarioCalado(nome) ? 'volume-x' : 'volume-2', '', 'bt-icone', 'Silenciar para mim');
+  const bt = botaoIcone('volume-2', '', 'bt-icone', 'Silenciar só para mim');
   const faixa = document.createElement('input');
   faixa.type = 'range';
   faixa.min = 0;
-  faixa.max = 100;
-  faixa.value = volumeUsuario(nome);
-  const valor = textoSpan(faixa.value + '%', 'valor');
-  faixa.oninput = () => {
-    guardar.set('vol-user:' + nome, faixa.value);
-    valor.textContent = faixa.value + '%';
-    aplicarVolumesUsuarios();
+  faixa.max = 200;
+  faixa.step = 5;
+  faixa.setAttribute('list', 'marcas-volume');
+  const valor = textoSpan('', 'valor');
+  const normal = botaoIcone('rotate-ccw', '', 'bt-icone normal', 'Voltar ao normal (100%)');
+  const atualizar = () => {
+    const calado = usuarioCalado(nome);
+    const v = volumeUsuario(nome);
+    faixa.value = v;
+    faixa.style.setProperty('--p', (v / 200) * 100 + '%');
+    valor.textContent = calado ? 'mudo' : v + '%';
+    caixa.classList.toggle('calado', calado);
+    trocarIcone(bt, calado || v === 0 ? 'volume-x' : v < 60 ? 'volume-1' : 'volume-2');
+    normal.style.visibility = calado || v !== 100 ? 'visible' : 'hidden';
   };
-  bt.onclick = () => {
-    guardar.set('mudo-user:' + nome, usuarioCalado(nome) ? 'nao' : 'sim');
-    trocarIcone(bt, usuarioCalado(nome) ? 'volume-x' : 'volume-2');
-    aplicarVolumesUsuarios();
+  faixa.oninput = () => { mudarVolumeUsuario(nome, Number(faixa.value)); atualizar(); };
+  bt.onclick = (ev) => { ev.stopPropagation(); alternarCalarUsuario(nome); atualizar(); };
+  normal.onclick = (ev) => {
+    ev.stopPropagation();
+    guardar.set('mudo-user:' + nome, 'nao');
+    mudarVolumeUsuario(nome, 100);
+    atualizar();
   };
-  linha.append(bt, faixa, valor);
-  caixa.append(rotulo, linha);
+  for (const el of [faixa, caixa]) el.addEventListener('click', (ev) => ev.stopPropagation());
+  atualizar();
+  linha.append(bt, faixa, valor, normal);
+  caixa.append(linha);
+  if (!compacto) caixa.append(textoSpan('100% é o normal. Os outros continuam ouvindo como sempre.', 'dica-vol'));
   return caixa;
 }
+
+// Marquinha ao lado do nome de quem você abaixou, aumentou ou silenciou
+function marcaVolume(u) {
+  if (!u || u.id === eu || !canalVoz || u.voz !== canalVoz || !volumeMexido(u.nome)) return null;
+  const m = document.createElement('span');
+  m.className = 'marca-vol';
+  m.title = 'Você mudou o volume desta pessoa (só para você)';
+  if (usuarioCalado(u.nome) || volumeUsuario(u.nome) === 0) m.append(icone('volume-x'), document.createTextNode('mudo'));
+  else m.append(icone(volumeUsuario(u.nome) < 100 ? 'volume-1' : 'volume-2'), document.createTextNode(volumeUsuario(u.nome) + '%'));
+  return m;
+}
+let marcasPendentes = false;
+function atualizarMarcasVolume() {
+  if (marcasPendentes) return;
+  marcasPendentes = true;
+  requestAnimationFrame(() => {
+    marcasPendentes = false;
+    redesenharMarcasVolume();
+  });
+}
+function redesenharMarcasVolume() {
+  if (window.desenharCanais) desenharCanais();
+  if (window.desenharMembros) desenharMembros();
+  for (const t of tiles.values()) {
+    if (!t.classList || !t.classList.contains('tile') || t.classList.contains('tela')) continue;
+    const marca = t.querySelector('.rotulo .marca-vol');
+    if (marca) marca.remove();
+    const u = usuarios.find((x) => x.id === t.dataset.id);
+    const m = marcaVolume(u);
+    if (m) t.querySelector('.rotulo').append(m);
+  }
+}
+
+// ----- Painel "Volume da galera" -----
+const quemNaCall = () => usuarios.filter((u) => u.voz && u.voz === canalVoz && u.id !== eu).map((u) => u.id).sort().join(',');
+let assinaturaVolumes = '';
+function desenharPainelVolumes() {
+  const lista = $('#lista-volumes');
+  assinaturaVolumes = quemNaCall();
+  lista.replaceChildren();
+  const outros = usuarios.filter((u) => u.voz && u.voz === canalVoz && u.id !== eu).sort((a, b) => a.nome.localeCompare(b.nome));
+  if (!outros.length) {
+    lista.append(textoSpan('Ninguém mais na call ainda.', 'sub vazio-vol'));
+    return;
+  }
+  for (const u of outros) {
+    const item = document.createElement('div');
+    item.className = 'item-volume';
+    const nome = document.createElement('div');
+    nome.className = 'item-volume-nome';
+    nome.append(elAvatar(u.nome, 24), textoSpan(u.nome));
+    item.append(nome, controleVolumeUsuario(u.nome, true));
+    lista.append(item);
+  }
+}
+$('#bt-volumes').onclick = (e) => {
+  e.stopPropagation();
+  const p = $('#painel-volumes');
+  $('#painel-soundboard').hidden = true;
+  p.hidden = !p.hidden;
+  if (!p.hidden) {
+    desenharPainelVolumes();
+    const r = $('#painel-voz').getBoundingClientRect();
+    p.style.left = r.left + 8 + 'px';
+    p.style.bottom = innerHeight - r.top + 8 + 'px';
+  }
+};
+$('#painel-volumes').addEventListener('click', (ev) => ev.stopPropagation());
+document.addEventListener('click', () => { $('#painel-volumes').hidden = true; });
 
 // ================= Indicador de quem está falando =================
 const analisadores = new Map(); // streamId -> { an, src, idUsuario, dados, ultimo }
@@ -801,6 +963,7 @@ function somDeQuemEntrouOuSaiu() {
 })();
 $('#bt-soundboard').onclick = (e) => {
   e.stopPropagation();
+  $('#painel-volumes').hidden = true;
   const p = $('#painel-soundboard');
   p.hidden = !p.hidden;
   if (!p.hidden) {

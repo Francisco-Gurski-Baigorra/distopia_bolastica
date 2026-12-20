@@ -1,6 +1,6 @@
 # Distopia Bolastica: A versão melhorada do Discord!
 
-Canais de texto, salas de voz, **câmera**, **compartilhamento de tela com som**, bot de música, soundboard e **4 jogos** para jogar na call, só para você e seus amigos, protegido por senha.
+Canais de texto, salas de voz, **câmera**, **compartilhamento de tela com som**, bot de música, soundboard e **4 jogos** para jogar na call, só para você e seus amigos. Cada um entra com o **seu usuário e a sua senha**.
 
 O programa roda no **seu computador**. Seus amigos não instalam nada: eles só abrem um link no navegador (Chrome, Edge ou Firefox).
 
@@ -10,17 +10,16 @@ O programa roda no **seu computador**. Seus amigos não instalam nada: eles só 
 
 **Só na primeira vez:**
 1. Instale o **Node.js** (versão "LTS"): https://nodejs.org
-2. Abra o arquivo **`configuracao.json`** no Bloco de Notas e **troque a senha do grupo** (o campo `"senha"`). Se quiser, mude também o nome do servidor e os canais. Salve.
-   (Se o arquivo ainda não existir, ele é criado sozinho na primeira vez que você abrir o `1-iniciar.bat`.)
-3. Abra o `1-iniciar.bat`, clique em **Criar conta** e crie a sua (você é o primeiro!).
-4. (Recomendado) Rode o **`3-configurar-email.bat`** para o "Esqueci minha senha" mandar o código por e-mail. Veja em "Contas" mais abaixo.
+2. Abra o `1-iniciar.bat`, clique em **Criar conta** e crie a sua (você é o primeiro!).
+3. (Opcional) Para mudar o nome do servidor ou os canais, abra o **`configuracao.json`** no Bloco de Notas, mude e salve. Ele é criado sozinho na primeira vez que você abre o `1-iniciar.bat`.
 
 **Toda vez que forem jogar:**
 1. Dê dois cliques em **`1-iniciar.bat`**. Uma janela preta abre (deixe ela aberta) e o Distopia Bolastica aparece no navegador.
 2. Escolha **um** jeito de abrir para os amigos:
    - **`2-abrir-para-amigos.bat`** (o mais estável). Aparece um endereço parecido com `https://palavras-aleatorias.trycloudflare.com`. O nome muda toda vez.
    - **`2b-link-com-nome.bat`** (link com o nome do servidor). Aparece **`https://distopia-bolastica.loca.lt`**. Na primeira vez que cada amigo abre, o site loca.lt mostra uma página pedindo uma **"Tunnel Password"**: é só ele digitar o número que aparece na janela preta (é o endereço de internet da sua casa). Depois disso, a página não aparece de novo por uns dias. Esse serviço é gratuito e às vezes fica fora do ar: se der problema, use o `2-abrir-para-amigos.bat`.
-3. **Mande o link e a senha do grupo para seus amigos.** Na primeira vez, cada um clica em **Criar conta**. Pronto!
+3. **Mande o link para seus amigos.** Na primeira vez, cada um clica em **Criar conta**. Pronto!
+4. (Recomendado) Quando todo mundo já tiver conta, digite **`fechar-cadastro`** na janela preta do `1-iniciar` e aperte Enter. Assim, um estranho que pegar o link não consegue criar conta. Veja em "Contas" mais abaixo.
 
 > Enquanto as janelas pretas estiverem abertas, o servidor fica no ar. Fechou, acabou.
 
@@ -37,30 +36,24 @@ Os links grátis acima mudam ou dependem de serviços de terceiros. Para ter um 
 
 ## Contas
 
-Cada pessoa tem a sua conta, com **nome de usuário, e-mail e senha**.
-- **Criar conta:** na tela de entrada, clique em **Criar conta** e preencha o nome de usuário (é como todo mundo vai te ver), o e-mail, a senha e a **senha do grupo** (a do `configuracao.json`). A senha do grupo só é pedida aqui: ela impede que um estranho com o link crie conta.
-- **Entrar:** com o **e-mail ou o nome de usuário** e a senha. Maiúscula e minúscula no usuário não fazem diferença.
+Cada pessoa tem a sua conta, com **nome de usuário e senha**. Não precisa de e-mail.
+- **Criar conta:** na tela de entrada, clique em **Criar conta**, escolha o nome de usuário (é como todo mundo vai te ver) e a senha (pelo menos 4 caracteres), e repita a senha.
+- **Não existem dois usuários com o mesmo nome.** Se o nome já tiver dono, aparece *"Esse nome de usuário já tem dono"*. Maiúscula, minúscula e acento não contam: "Zé", "ze" e "ZE" são o mesmo usuário.
+- **Entrar:** clique em **Entrar** com o nome de usuário e a senha.
 - O navegador **lembra de você**: da próxima vez, entra direto. Para sair, abra o seu perfil, aba **Conta**, e clique em **Sair da conta**.
-- **Esqueci minha senha:** digite o e-mail ou o usuário e clique em **Mandar código**. Chega um **código de 6 números** no e-mail da conta (vale 30 minutos). Digite o código e a senha nova, e pronto.
-- Na aba **Conta** do perfil dá para **trocar a senha** e **trocar o e-mail**. Trocar a senha desconecta a sua conta dos outros aparelhos.
+- Na aba **Conta** do perfil dá para **trocar a senha**. Trocar a senha desconecta a sua conta dos outros aparelhos.
 - A mesma conta só fica aberta num lugar por vez: se você entrar em outra aba ou no celular, a anterior pergunta se quer **Usar aqui**.
+- **Esqueceu a senha?** Não tem e-mail, então quem resolve é o dono do servidor: ele digita `nova-senha Fulano senha-nova` na janela preta (veja abaixo) e passa a senha nova para o amigo. Depois, o amigo troca por uma que só ele sabe, na aba **Conta**.
 - Quem já usava o Distopia antes: crie a conta com o **mesmo nome** que você usava, e as suas horas, vitórias e foto voltam.
-
-### Configurar o e-mail do "Esqueci minha senha"
-Os códigos saem de um **Gmail seu** (pode ser um Gmail novo, só para isso). Uma vez só:
-1. Nesse Gmail, ligue a **verificação em duas etapas**: https://myaccount.google.com/security
-2. Abra https://myaccount.google.com/apppasswords , digite um nome (ex.: Distopia) e clique em **Criar**. Copie o código de 16 letras que aparecer (é a "senha de app").
-3. Dê dois cliques no **`3-configurar-email.bat`**, digite o Gmail e cole a senha de app. Ele manda um e-mail de teste para confirmar.
-4. Feche e abra o `1-iniciar.bat`. Na janela preta vai aparecer: *E-mail do "esqueci a senha": funcionando.*
-
-> A senha normal do Gmail não funciona, precisa ser a senha de app. Se um dia você trocar a senha do Google, crie outra senha de app e rode o `3-configurar-email.bat` de novo.
-
-**Sem e-mail configurado** também funciona: o código aparece na **janela preta** do servidor, e você passa para o amigo.
+- Quem criou conta na versão que pedia e-mail: continua valendo. Entre com o **nome de usuário** e a mesma senha (o e-mail não é mais usado e foi apagado das contas).
 
 ### Comandos na janela preta (só para o dono)
-Com o servidor aberto, digite na janela preta e aperte Enter:
-- `contas`: mostra todas as contas e e-mails.
-- `codigo Fulano`: gera um código para o Fulano trocar a senha (útil se ele não consegue receber e-mail).
+Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e aperte Enter:
+- `ajuda`: mostra a lista de comandos.
+- `contas`: mostra todas as contas, quando foram criadas, o último login de cada uma e se o cadastro está aberto.
+- `nova-senha Fulano banana123`: troca a senha do Fulano para `banana123` (para quem esqueceu). A última palavra é a senha; o resto é o nome do usuário, então funciona com nomes com espaço: `nova-senha Zé da Silva banana123`.
+- `fechar-cadastro`: ninguém mais consegue criar conta. Quem já tem conta continua entrando normal. Fica fechado mesmo depois de fechar e abrir o servidor.
+- `abrir-cadastro`: volta a deixar criar conta (por exemplo, quando chegar um amigo novo).
 - `apagar Fulano`: apaga a conta (por exemplo, se alguém pegou o nome de outra pessoa). A pessoa pode criar de novo.
 - `pasta`: mostra onde ficam os dados.
 
@@ -83,7 +76,12 @@ Com o servidor aberto, digite na janela preta e aperte Enter:
 - **Apertar para falar:** nas Configurações, ligue "Apertar para falar" e escolha a tecla (padrão: V).
 - **Qualidade da tela:** 720p, 1080p ou 1080p a 60 quadros (Configurações).
 - **Som da tela:** compartilhe uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema"). Se começar sem som, o Distopia avisa.
-- **Volume de cada pessoa:** clique com o botão direito no vídeo de alguém (ou no nome dela na lista) para mudar o volume dela **só para você**, ou silenciar.
+- **Volume de cada pessoa (só para você):** algum amigo está estourando o som? Abaixe o volume dele **só para você**; os outros continuam ouvindo normal. Tem 3 jeitos:
+  - o botão **Volume da galera** (o de controles deslizantes, no painel da voz, ao lado do botão de sons): mostra todo mundo da sala, cada um com a sua barrinha;
+  - o botão de **volume no canto do vídeo** da pessoa (aparece quando passa o mouse) ou o **botão direito** no vídeo;
+  - **clicar no nome** da pessoa na lista.
+
+  A barrinha vai de **0% a 200%** (100% é o normal; acima de 100% aumenta quem fala baixo, sem estourar). Também dá para **silenciar só para você** e **voltar ao normal**. Quem teve o volume mudado ganha uma marquinha com a porcentagem ao lado do nome (só você vê). O navegador lembra do volume que você escolheu para cada pessoa.
 - **Volume da transmissão:** quem está assistindo uma tela tem uma barrinha de volume no canto da transmissão (vale só para você).
 - **Modo Reels:** compartilhe o Instagram ou o TikTok (abre o site oficial numa aba nova: entre na sua conta lá) com som. Só uma pessoa por sala por vez.
 - **Soundboard:** botão de sons no painel da voz: buzina, badum-tss, risada, grilo, sirene e outros, para todo mundo da sala ouvir.
@@ -148,7 +146,7 @@ Baralho espanhol de 40 cartas e as regras do truco gaúcho. Entre no **Time Bras
 ## Personalizar
 
 - **Logo:** troque o arquivo `public/logo.png` por outra imagem quadrada com o mesmo nome.
-- **Nome do servidor, senha do grupo e canais:** no `configuracao.json`.
+- **Nome do servidor e canais:** no `configuracao.json`.
 - **Renomear sala ou canal:** passe o mouse sobre ela e clique no lápis. Qualquer pessoa do grupo pode renomear.
 - **Sons de entrar e sair:** coloque arquivos `entrada.mp3` e `saida.mp3` na pasta `public/sons`.
 - **Figurinhas fixas:** jogue imagens na pasta `public/figurinhas-fixas`.
@@ -163,9 +161,9 @@ As contas, mensagens, imagens, figurinhas, fotos de perfil e horas **não ficam 
 
 (No Mac: `~/Library/Application Support/Distopia Bolastica`. No Linux: `~/.local/share/distopia-bolastica`.)
 
-Para abrir essa pasta, dê dois cliques no **`4-abrir-pasta-de-dados.bat`**. Lá também tem:
+Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá também tem:
 - **`copias-de-seguranca`**: uma cópia por dia das contas, mensagens e horas (guarda as 10 últimas).
-- **`configuracao-copia.json`**: uma cópia do seu `configuracao.json`. Se ele sumir da pasta do programa, o servidor coloca ele de volta sozinho (com a sua senha do grupo, canais e e-mail).
+- **`configuracao-copia.json`**: uma cópia do seu `configuracao.json`. Se ele sumir da pasta do programa, o servidor coloca ele de volta sozinho (com o nome do servidor, os canais e o TURN).
 
 **Para atualizar:**
 1. Feche as janelas pretas.
@@ -203,11 +201,12 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 
 ## Segurança
 
-- Para criar conta, é preciso o link **e a senha do grupo**. Use uma senha boa e só passe para quem você confia.
-- As senhas das contas **não ficam guardadas**: o servidor guarda só um resumo embaralhado (scrypt), que não dá para desfazer. O navegador guarda só um "token" de sessão, nunca a senha.
-- Muitas senhas erradas seguidas bloqueiam novas tentativas por alguns minutos. O código do "esqueci a senha" vale 30 minutos e aceita só 5 tentativas.
+- **Quem tem o link consegue criar conta** enquanto o cadastro estiver aberto. Só mande o link para quem você confia e, quando todo mundo já tiver conta, digite **`fechar-cadastro`** na janela preta. Chegou amigo novo? `abrir-cadastro`, ele cria a conta, e `fechar-cadastro` de novo.
+- Viu alguém que você não conhece? `apagar Fulano` na janela preta apaga a conta e derruba a pessoa na hora.
+- As senhas das contas **não ficam guardadas**: o servidor guarda só um resumo embaralhado (scrypt), que não dá para desfazer. Nem o dono do servidor consegue ver a senha de ninguém (ele só consegue criar uma nova com `nova-senha`). O navegador guarda só um "token" de sessão, nunca a senha.
+- Muitas senhas erradas seguidas bloqueiam novas tentativas por alguns minutos, e o mesmo endereço não consegue criar muitas contas seguidas.
 - Contas, mensagens, imagens, fotos de perfil e horas ficam só no seu computador, na pasta de dados.
-- O `configuracao.json` tem a senha do grupo e a senha de app do e-mail: **não mande esse arquivo para ninguém** (ele também não vai para o GitHub).
+- O `configuracao.json` pode ter os dados do seu TURN: **não mande esse arquivo para ninguém** (ele também não vai para o GitHub).
 - Voz, câmera e tela vão criptografadas, direto entre vocês (padrão WebRTC). Nada é gravado.
 - No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas.
 
@@ -217,5 +216,4 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 - Ícones: [Lucide](https://lucide.dev) (licença ISC, em `public/vendor/lucide-LICENSE.txt`) e ícones próprios.
 - 3D do Bola Kart: [three.js](https://threejs.org) (licença MIT).
 - Cartas do Truco: baralho espanhol de Germarquezm e Basquetteur, da Wikimedia Commons (licença CC BY-SA 3.0), com as moedas de ouro redesenhadas. Detalhes em `public/cartas/LICENCA.txt`.
-- Envio de e-mail: [Nodemailer](https://nodemailer.com) (licença MIT-0).
 - Músicas e efeitos sonoros: feitos pelo próprio Distopia, na hora, sem arquivos de áudio.

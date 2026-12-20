@@ -17,7 +17,8 @@ if errorlevel 1 (
 echo.
 echo  Deixe a janela "1-iniciar" aberta tambem.
 echo  Logo abaixo vai aparecer um endereco terminando em  .trycloudflare.com
-echo  Copie esse endereco e mande para seus amigos, junto com a senha.
+echo  Copie esse endereco e mande para seus amigos.
+echo  Na primeira vez, cada um clica em "Criar conta" e escolhe usuario e senha.
 echo  (Quer um link com o nome "distopia-bolastica"? Use o arquivo 2b-link-com-nome.)
 echo  Para encerrar, feche esta janela.
 echo.
