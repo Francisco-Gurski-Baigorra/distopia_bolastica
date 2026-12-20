@@ -22,6 +22,7 @@ MODULOS_JOGO.truco = (() => {
   let ultimaCarta = null; // só a carta que acabou de ser jogada faz a animação de cair na mesa
 
   function montar(el) {
+    preCarregarCartas();
     raiz = criarEl('div', 'truco');
     topo = criarEl('div', 'truco-topo');
     const area = criarEl('div', 'truco-area');

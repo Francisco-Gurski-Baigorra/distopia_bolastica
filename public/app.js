@@ -6,6 +6,7 @@ const $ = (s) => document.querySelector(s);
 const guardar = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch { /* ignora */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignora */ } },
 };
 
 let socket = null;
@@ -23,42 +24,193 @@ let figurinhas = [];
 let respondendo = null; // { id, autor, trecho }
 let conectadoAntes = false;
 
-// ================= Login =================
-$('#in-nome').value = guardar.get('nome') || '';
-$('#form-login').addEventListener('submit', (e) => {
-  e.preventDefault();
-  Som.contexto(); // libera o áudio com o clique
-  conectar($('#in-nome').value.trim(), $('#in-senha').value);
+// ================= Contas e login =================
+// O navegador guarda só um "token" de sessão (não a senha). Com ele, a pessoa entra direto.
+const CHAVE_SESSAO = 'sessao';
+
+function modoLogin(modo, manterMensagens) {
+  document.querySelectorAll('#tela-login .form-conta').forEach((f) => (f.hidden = f.dataset.modo !== modo));
+  if (!manterMensagens) {
+    $('#erro-login').textContent = '';
+    $('#ok-login').textContent = '';
+  }
+  const primeiro = document.querySelector(`#tela-login .form-conta[data-modo="${modo}"] input`);
+  if (primeiro && !primeiro.value) setTimeout(() => primeiro.focus(), 30);
+}
+document.querySelectorAll('#tela-login [data-ir]').forEach((b) => {
+  b.onclick = () => {
+    if (b.dataset.ir === 'esqueci' || b.dataset.ir === 'redefinir') {
+      const login = $('#in-login').value.trim() || $('#esq-login').value.trim();
+      if (login) { $('#esq-login').value = login; if (!$('#red-login').value) $('#red-login').value = login; }
+    }
+    modoLogin(b.dataset.ir);
+  };
+});
+// botão de olho para mostrar a senha
+document.querySelectorAll('.ver-senha').forEach((b) => {
+  b.onclick = () => {
+    const inp = b.parentElement.querySelector('input');
+    const ver = inp.type === 'password';
+    inp.type = ver ? 'text' : 'password';
+    trocarIcone(b, ver ? 'eye-off' : 'eye');
+    b.title = ver ? 'Esconder a senha' : 'Mostrar a senha';
+  };
 });
 
-function conectar(nome, senha) {
-  $('#erro-login').textContent = 'Conectando…';
+async function apiConta(rota, corpo) {
+  let r;
+  try {
+    r = await fetch('/api/contas/' + rota, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+  } catch {
+    throw new Error('Não consegui falar com o servidor. Confira a internet.');
+  }
+  let d = {};
+  try { d = await r.json(); } catch { /* resposta sem corpo */ }
+  if (!r.ok || d.erro) {
+    const e = new Error(d.erro || 'Algo deu errado. Tente de novo.');
+    e.campo = d.campo;
+    throw e;
+  }
+  return d;
+}
+
+async function enviarFormConta(form, fazer) {
+  $('#erro-login').textContent = '';
+  $('#ok-login').textContent = '';
+  const campos = form.querySelectorAll('button, input');
+  campos.forEach((el) => (el.disabled = true));
+  try {
+    await fazer();
+  } catch (e) {
+    $('#erro-login').textContent = e.message;
+    const el = e.campo && form.querySelector(`[data-campo="${e.campo}"]`);
+    campos.forEach((c) => (c.disabled = false));
+    if (el) { el.focus(); el.select && el.select(); }
+    return;
+  }
+  campos.forEach((el) => (el.disabled = false));
+}
+
+function entrarComToken(token) {
+  guardar.set(CHAVE_SESSAO, token);
+  conectar(token);
+}
+
+$('#in-login').value = guardar.get('login') || '';
+$('#form-entrar').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  Som.contexto(); // libera o áudio com o clique
+  enviarFormConta(ev.target, async () => {
+    const login = $('#in-login').value.trim();
+    const d = await apiConta('entrar', { login, senha: $('#in-senha').value });
+    guardar.set('login', login);
+    $('#in-senha').value = '';
+    entrarComToken(d.token);
+  });
+});
+$('#form-cadastrar').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  Som.contexto();
+  enviarFormConta(ev.target, async () => {
+    if ($('#cad-senha').value !== $('#cad-senha2').value) {
+      const e = new Error('As duas senhas não estão iguais.');
+      e.campo = 'senha';
+      throw e;
+    }
+    const usuario = $('#cad-usuario').value.trim();
+    const d = await apiConta('cadastrar', { usuario, email: $('#cad-email').value.trim(), senha: $('#cad-senha').value, convite: $('#cad-convite').value });
+    guardar.set('login', d.usuario);
+    ['#cad-senha', '#cad-senha2', '#cad-convite'].forEach((id) => ($(id).value = ''));
+    entrarComToken(d.token);
+  });
+});
+$('#form-esqueci').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  enviarFormConta(ev.target, async () => {
+    const login = $('#esq-login').value.trim();
+    const d = await apiConta('esqueci', { login });
+    $('#red-login').value = login;
+    modoLogin('redefinir');
+    $('#ok-login').textContent = d.viaEmail
+      ? `Mandamos um código para ${d.destino}. Ele vale por ${d.minutos} minutos (olhe também no spam).`
+      : 'O e-mail ainda não foi configurado neste servidor: o código apareceu na janela preta do dono do servidor. Peça para ele.';
+    $('#red-codigo').focus();
+  });
+});
+$('#form-redefinir').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  Som.contexto();
+  enviarFormConta(ev.target, async () => {
+    if ($('#red-senha').value !== $('#red-senha2').value) {
+      const e = new Error('As duas senhas não estão iguais.');
+      e.campo = 'senha';
+      throw e;
+    }
+    const d = await apiConta('redefinir', { login: $('#red-login').value.trim(), codigo: $('#red-codigo').value, senha: $('#red-senha').value });
+    guardar.set('login', d.usuario);
+    ['#red-codigo', '#red-senha', '#red-senha2'].forEach((id) => ($(id).value = ''));
+    entrarComToken(d.token);
+  });
+});
+$('#bt-outra-conta').onclick = () => sairDaConta(false);
+$('#bt-usar-aqui').onclick = () => {
+  const t = guardar.get(CHAVE_SESSAO);
+  if (t) conectar(t);
+  else modoLogin('entrar');
+};
+
+function mostrarTelaLogin(modo, erro) {
+  if (window.sairVoz && canalVoz) { try { sairVoz(); } catch { /* ok */ } }
+  if (window.fecharJogoLocal) { try { fecharJogoLocal(); } catch { /* ok */ } }
+  $('#app').hidden = true;
+  $('#tela-login').hidden = false;
+  modoLogin(modo);
+  if (erro) $('#erro-login').textContent = erro;
+}
+
+// sai da conta neste navegador (apaga a sessão no servidor também)
+async function sairDaConta(avisarServidor = true) {
+  const token = guardar.get(CHAVE_SESSAO);
+  guardar.del(CHAVE_SESSAO);
+  if (socket) { socket.removeAllListeners(); socket.disconnect(); socket = null; }
+  conectadoAntes = false;
+  if (avisarServidor && token) { try { await apiConta('sair', { token }); } catch { /* tudo bem */ } }
+  mostrarTelaLogin('entrar');
+}
+
+function conectar(token) {
+  modoLogin('conectando');
   if (socket) { socket.removeAllListeners(); socket.disconnect(); }
-  meuNome = nome;
-  socket = io({ auth: { nome, senha } });
+  socket = io({ auth: { token } });
   if (window.registrarJogos) registrarJogos(socket);
 
   socket.on('connect_error', (err) => {
-    const msgs = {
-      'senha-errada': 'Senha errada.',
-      'nome-vazio': 'Escolha um apelido.',
-      'muitas-tentativas': 'Muitas tentativas erradas. Espere 5 minutos.',
-    };
-    if (msgs[err.message]) {
-      $('#erro-login').textContent = msgs[err.message];
+    if (err.message === 'sessao-invalida') {
+      guardar.del(CHAVE_SESSAO);
       socket.disconnect();
-      $('#tela-login').hidden = false;
-      $('#app').hidden = true;
-    } else {
+      mostrarTelaLogin('entrar', conectadoAntes ? 'Sua sessão acabou. Entre de novo.' : '');
+      conectadoAntes = false;
+    } else if (!$('#tela-login').hidden) {
       $('#erro-login').textContent = 'Não consegui falar com o servidor. Tentando de novo…';
     }
+  });
+  socket.on('conta-em-outro-lugar', () => {
+    socket.removeAllListeners();
+    mostrarTelaLogin('outro-lugar');
+  });
+  socket.on('sessao-encerrada', () => {
+    guardar.del(CHAVE_SESSAO);
+    socket.removeAllListeners();
+    conectadoAntes = false;
+    mostrarTelaLogin('entrar', 'A senha da sua conta foi trocada. Entre de novo.');
   });
 
   socket.on('inicio', (d) => {
     info = d;
     eu = d.eu;
     iceServers = d.iceServers;
-    guardar.set('nome', nome);
+    meuNome = d.meuNome;
+    const nome = meuNome;
     document.querySelectorAll('.nome-servidor').forEach((el) => (el.textContent = d.nome));
     avatares = d.avatares || {};
     figurinhas = d.figurinhas || [];
@@ -825,6 +977,7 @@ $('#bt-perfil').onclick = async () => {
   $('#perfil-nome').textContent = meuNome;
   mostrarAba('perfil');
   $('#dlg-perfil').showModal();
+  carregarConta();
   const lista = await pedirEstatisticas(true);
   desenharEstatisticas(registroDe(lista, meuNome));
   desenharRanking(lista);
@@ -881,6 +1034,64 @@ document.querySelectorAll('.ranking-opcoes .chip').forEach((b) => {
     desenharRanking(await pedirEstatisticas());
   };
 });
+// ----- Aba "Conta": e-mail, trocar senha, trocar e-mail e sair -----
+function carregarConta() {
+  $('#conta-msg').textContent = '';
+  $('#conta-msg').className = 'conta-msg';
+  document.querySelectorAll('#dlg-perfil .conta-bloco').forEach((d) => (d.open = false));
+  ['#ts-atual', '#ts-nova', '#ts-nova2', '#te-email', '#te-senha'].forEach((id) => ($(id).value = ''));
+  if (!socket) return;
+  socket.emit('conta-dados', (d) => {
+    if (!d) return;
+    $('#conta-usuario').textContent = d.usuario;
+    $('#conta-email').textContent = d.email;
+    $('#conta-criada').textContent = new Date(d.criada).toLocaleDateString('pt-BR');
+  });
+}
+function mensagemConta(texto, ok) {
+  $('#conta-msg').textContent = texto;
+  $('#conta-msg').className = 'conta-msg ' + (ok ? 'ok' : 'erro');
+}
+$('#bt-trocar-senha').onclick = () => {
+  const atual = $('#ts-atual').value, nova = $('#ts-nova').value;
+  if (!atual || !nova) return mensagemConta('Preencha a senha atual e a nova.');
+  if (nova !== $('#ts-nova2').value) return mensagemConta('As duas senhas novas não estão iguais.');
+  $('#bt-trocar-senha').disabled = true;
+  socket.emit('trocar-senha', { atual, nova }, (r) => {
+    $('#bt-trocar-senha').disabled = false;
+    if (r && r.ok) {
+      ['#ts-atual', '#ts-nova', '#ts-nova2'].forEach((id) => ($(id).value = ''));
+      mensagemConta('Senha trocada! Os outros aparelhos vão precisar entrar de novo.', true);
+    } else mensagemConta((r && r.erro) || 'Não deu certo.');
+  });
+};
+$('#bt-trocar-email').onclick = () => {
+  const email = $('#te-email').value.trim(), senha = $('#te-senha').value;
+  if (!email || !senha) return mensagemConta('Preencha o e-mail novo e a sua senha.');
+  $('#bt-trocar-email').disabled = true;
+  socket.emit('trocar-email', { email, senha }, (r) => {
+    $('#bt-trocar-email').disabled = false;
+    if (r && r.ok) {
+      $('#conta-email').textContent = r.email;
+      ['#te-email', '#te-senha'].forEach((id) => ($(id).value = ''));
+      mensagemConta('E-mail trocado!', true);
+    } else mensagemConta((r && r.erro) || 'Não deu certo.');
+  });
+};
+$('#bt-sair-conta').onclick = () => {
+  if (!confirm('Sair da sua conta neste navegador?')) return;
+  $('#dlg-perfil').close();
+  sairDaConta(true);
+};
+// Enter dentro desses campos não fecha a janela: aperta o botão certo
+document.querySelectorAll('#dlg-perfil .conta-bloco input').forEach((inp) => {
+  inp.addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Enter') return;
+    ev.preventDefault();
+    inp.closest('.conta-bloco').querySelector('button').click();
+  });
+});
+
 function mostrarAba(nome) {
   document.querySelectorAll('#dlg-perfil .aba').forEach((a) => a.classList.toggle('ativa', a.dataset.aba === nome));
   document.querySelectorAll('#dlg-perfil .aba-conteudo').forEach((c) => (c.hidden = c.dataset.aba !== nome));
@@ -1006,3 +1217,11 @@ $('#vol-efeitos').addEventListener('change', () => Som.tocar('pop'));
     fundo.append(b);
   }
 })();
+
+// Entra direto se este navegador já tem uma sessão guardada
+// (espera todos os arquivos carregarem: voz, música e jogos se registram no conectar)
+window.addEventListener('DOMContentLoaded', () => {
+  const token = guardar.get(CHAVE_SESSAO);
+  if (token) conectar(token);
+  else modoLogin('entrar');
+});

@@ -1,0 +1,18 @@
+Cartas do baralho espanhol usadas no Truco Gaúcho
+=================================================
+
+Adaptadas de duas imagens da Wikimedia Commons, publicadas sob a licença
+Creative Commons Atribuição-CompartilhaIgual 3.0 (CC BY-SA 3.0):
+https://creativecommons.org/licenses/by-sa/3.0/deed.pt_BR
+
+- "Baraja española.svg", de Germarquezm
+  https://commons.wikimedia.org/wiki/File:Baraja_espa%C3%B1ola.svg
+- "Baraja española completa.png", de Basquetteur (que reaproveitou trabalhos de
+  Germarquezm, do laboratório gráfico da Wikipédia e o cavalo de GnuBond, do Aisleriot)
+  https://commons.wikimedia.org/wiki/File:Baraja_espa%C3%B1ola_completa.png
+
+Alterações feitas para o Distopia Bolastica: as moedas de ouro (que tinham a cabeça
+do GNU) foram redesenhadas no estilo tradicional, o ás de ouro ganhou uma moeda grande
+no lugar do emblema "Naipes Libres" e cada carta foi recortada num arquivo separado.
+
+Estas cartas alteradas também ficam sob a licença CC BY-SA 3.0.

@@ -10,15 +10,17 @@ O programa roda no **seu computador**. Seus amigos não instalam nada: eles só 
 
 **Só na primeira vez:**
 1. Instale o **Node.js** (versão "LTS"): https://nodejs.org
-2. Abra o arquivo **`configuracao.json`** no Bloco de Notas e **troque a senha**. Se quiser, mude também o nome do servidor e os canais. Salve.
+2. Abra o arquivo **`configuracao.json`** no Bloco de Notas e **troque a senha do grupo** (o campo `"senha"`). Se quiser, mude também o nome do servidor e os canais. Salve.
    (Se o arquivo ainda não existir, ele é criado sozinho na primeira vez que você abrir o `1-iniciar.bat`.)
+3. Abra o `1-iniciar.bat`, clique em **Criar conta** e crie a sua (você é o primeiro!).
+4. (Recomendado) Rode o **`3-configurar-email.bat`** para o "Esqueci minha senha" mandar o código por e-mail. Veja em "Contas" mais abaixo.
 
 **Toda vez que forem jogar:**
 1. Dê dois cliques em **`1-iniciar.bat`**. Uma janela preta abre (deixe ela aberta) e o Distopia Bolastica aparece no navegador.
 2. Escolha **um** jeito de abrir para os amigos:
    - **`2-abrir-para-amigos.bat`** (o mais estável). Aparece um endereço parecido com `https://palavras-aleatorias.trycloudflare.com`. O nome muda toda vez.
    - **`2b-link-com-nome.bat`** (link com o nome do servidor). Aparece **`https://distopia-bolastica.loca.lt`**. Na primeira vez que cada amigo abre, o site loca.lt mostra uma página pedindo uma **"Tunnel Password"**: é só ele digitar o número que aparece na janela preta (é o endereço de internet da sua casa). Depois disso, a página não aparece de novo por uns dias. Esse serviço é gratuito e às vezes fica fora do ar: se der problema, use o `2-abrir-para-amigos.bat`.
-3. **Mande o link e a senha para seus amigos.** Pronto!
+3. **Mande o link e a senha do grupo para seus amigos.** Na primeira vez, cada um clica em **Criar conta**. Pronto!
 
 > Enquanto as janelas pretas estiverem abertas, o servidor fica no ar. Fechou, acabou.
 
@@ -33,10 +35,41 @@ Os links grátis acima mudam ou dependem de serviços de terceiros. Para ter um 
 
 ---
 
+## Contas
+
+Cada pessoa tem a sua conta, com **nome de usuário, e-mail e senha**.
+- **Criar conta:** na tela de entrada, clique em **Criar conta** e preencha o nome de usuário (é como todo mundo vai te ver), o e-mail, a senha e a **senha do grupo** (a do `configuracao.json`). A senha do grupo só é pedida aqui: ela impede que um estranho com o link crie conta.
+- **Entrar:** com o **e-mail ou o nome de usuário** e a senha. Maiúscula e minúscula no usuário não fazem diferença.
+- O navegador **lembra de você**: da próxima vez, entra direto. Para sair, abra o seu perfil, aba **Conta**, e clique em **Sair da conta**.
+- **Esqueci minha senha:** digite o e-mail ou o usuário e clique em **Mandar código**. Chega um **código de 6 números** no e-mail da conta (vale 30 minutos). Digite o código e a senha nova, e pronto.
+- Na aba **Conta** do perfil dá para **trocar a senha** e **trocar o e-mail**. Trocar a senha desconecta a sua conta dos outros aparelhos.
+- A mesma conta só fica aberta num lugar por vez: se você entrar em outra aba ou no celular, a anterior pergunta se quer **Usar aqui**.
+- Quem já usava o Distopia antes: crie a conta com o **mesmo nome** que você usava, e as suas horas, vitórias e foto voltam.
+
+### Configurar o e-mail do "Esqueci minha senha"
+Os códigos saem de um **Gmail seu** (pode ser um Gmail novo, só para isso). Uma vez só:
+1. Nesse Gmail, ligue a **verificação em duas etapas**: https://myaccount.google.com/security
+2. Abra https://myaccount.google.com/apppasswords , digite um nome (ex.: Distopia) e clique em **Criar**. Copie o código de 16 letras que aparecer (é a "senha de app").
+3. Dê dois cliques no **`3-configurar-email.bat`**, digite o Gmail e cole a senha de app. Ele manda um e-mail de teste para confirmar.
+4. Feche e abra o `1-iniciar.bat`. Na janela preta vai aparecer: *E-mail do "esqueci a senha": funcionando.*
+
+> A senha normal do Gmail não funciona, precisa ser a senha de app. Se um dia você trocar a senha do Google, crie outra senha de app e rode o `3-configurar-email.bat` de novo.
+
+**Sem e-mail configurado** também funciona: o código aparece na **janela preta** do servidor, e você passa para o amigo.
+
+### Comandos na janela preta (só para o dono)
+Com o servidor aberto, digite na janela preta e aperte Enter:
+- `contas`: mostra todas as contas e e-mails.
+- `codigo Fulano`: gera um código para o Fulano trocar a senha (útil se ele não consegue receber e-mail).
+- `apagar Fulano`: apaga a conta (por exemplo, se alguém pegou o nome de outra pessoa). A pessoa pode criar de novo.
+- `pasta`: mostra onde ficam os dados.
+
+---
+
 ## O que tem
 
 ### Chat
-- **Canais de texto** com histórico salvo no seu PC (pasta `dados`).
+- **Canais de texto** com histórico salvo no seu PC.
 - **Formatação:** `**negrito**`, `*itálico*`, `~~riscado~~`, `||spoiler||` (clique para ver), `` `código` `` e blocos de código com três crases. Links viram clicáveis.
 - **Menções:** escreva `@` e o nome (aparece uma lista para escolher). Quem foi mencionado vê a mensagem destacada e ouve um aviso. `@todos` chama todo mundo.
 - **Responder, editar e apagar:** passe o mouse na mensagem. Seta para cima na caixa vazia edita a sua última mensagem.
@@ -107,25 +140,41 @@ Baralho espanhol de 40 cartas e as regras do truco gaúcho. Entre no **Time Bras
 - **Ir ao mazo** desiste da mão.
 - Partida de **24 pontos** (12 nas ruins, 12 nas boas, marcados com palitinhos) ou de 12.
 - **Sinais:** nas duplas e trios, mande um sinal secreto para o parceiro (ex.: "Tenho o Espadão"). Só o seu time vê.
-- Cada jogada tem tempo (20, 30 ou 45 segundos). Se a pessoa demorar ou cair, joga a carta mais fraca sozinha. Se ela voltar (com o mesmo apelido), pega o lugar de volta com as mesmas cartas.
+- **Cartas de verdade:** o baralho espanhol tradicional, com os desenhos das figuras (sota, cavalo e rei), das espadas, dos bastos, das copas e dos ouros.
+- Cada jogada tem tempo (20, 30 ou 45 segundos). Se a pessoa demorar ou cair, joga a carta mais fraca sozinha. Se ela voltar (com a mesma conta), pega o lugar de volta com as mesmas cartas.
 
 ---
 
 ## Personalizar
 
 - **Logo:** troque o arquivo `public/logo.png` por outra imagem quadrada com o mesmo nome.
-- **Nome do servidor, senha e canais:** no `configuracao.json`.
+- **Nome do servidor, senha do grupo e canais:** no `configuracao.json`.
 - **Renomear sala ou canal:** passe o mouse sobre ela e clique no lápis. Qualquer pessoa do grupo pode renomear.
 - **Sons de entrar e sair:** coloque arquivos `entrada.mp3` e `saida.mp3` na pasta `public/sons`.
 - **Figurinhas fixas:** jogue imagens na pasta `public/figurinhas-fixas`.
 
 ---
 
-## Como atualizar para uma versão nova
+## Onde ficam os dados (e como atualizar sem perder nada)
+
+As contas, mensagens, imagens, figurinhas, fotos de perfil e horas **não ficam mais dentro da pasta do programa**. Elas ficam na pasta do seu usuário do Windows:
+
+`C:\Users\SEU-NOME\AppData\Roaming\Distopia Bolastica`
+
+(No Mac: `~/Library/Application Support/Distopia Bolastica`. No Linux: `~/.local/share/distopia-bolastica`.)
+
+Para abrir essa pasta, dê dois cliques no **`4-abrir-pasta-de-dados.bat`**. Lá também tem:
+- **`copias-de-seguranca`**: uma cópia por dia das contas, mensagens e horas (guarda as 10 últimas).
+- **`configuracao-copia.json`**: uma cópia do seu `configuracao.json`. Se ele sumir da pasta do programa, o servidor coloca ele de volta sozinho (com a sua senha do grupo, canais e e-mail).
+
+**Para atualizar:**
 1. Feche as janelas pretas.
-2. Descompacte o zip novo **por cima** da pasta antiga (substituindo os arquivos).
-3. O seu `configuracao.json` (com a senha) e a pasta `dados` (mensagens, fotos, horas) **não vêm no zip**, então continuam do jeito que estavam.
-4. Abra o `1-iniciar.bat` (na primeira vez depois de atualizar ele instala o que for preciso sozinho).
+2. Pode apagar a pasta antiga do programa inteira, se quiser, e descompactar a nova no lugar. **Não se perde nada.**
+3. Abra o `1-iniciar.bat` (na primeira vez depois de atualizar ele instala o que for preciso sozinho).
+
+**Vindo de uma versão antiga?** Na primeira vez, se existir uma pasta `dados` dentro da pasta do programa, ela é copiada sozinha para o lugar novo (e renomeada para `dados-antigos-ja-copiados`).
+
+**Apagou os dados sem querer?** Olhe na **Lixeira** do Windows: se a pasta antiga do programa estiver lá, restaure, copie a pasta `dados` de dentro dela para dentro da pasta do programa nova e abra o `1-iniciar.bat`. Ela é importada sozinha. O que estava antes vai para `copias-de-seguranca`, então nada se perde.
 
 ---
 
@@ -154,9 +203,11 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 
 ## Segurança
 
-- Qualquer pessoa com o link **e a senha** entra. Use uma senha boa e só passe para quem você confia.
-- Errou a senha 5 vezes, o endereço fica bloqueado por 5 minutos.
-- Mensagens, imagens, fotos de perfil, horas e nomes das salas ficam só no seu computador, na pasta `dados`.
+- Para criar conta, é preciso o link **e a senha do grupo**. Use uma senha boa e só passe para quem você confia.
+- As senhas das contas **não ficam guardadas**: o servidor guarda só um resumo embaralhado (scrypt), que não dá para desfazer. O navegador guarda só um "token" de sessão, nunca a senha.
+- Muitas senhas erradas seguidas bloqueiam novas tentativas por alguns minutos. O código do "esqueci a senha" vale 30 minutos e aceita só 5 tentativas.
+- Contas, mensagens, imagens, fotos de perfil e horas ficam só no seu computador, na pasta de dados.
+- O `configuracao.json` tem a senha do grupo e a senha de app do e-mail: **não mande esse arquivo para ninguém** (ele também não vai para o GitHub).
 - Voz, câmera e tela vão criptografadas, direto entre vocês (padrão WebRTC). Nada é gravado.
 - No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas.
 
@@ -165,4 +216,6 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 ## Créditos
 - Ícones: [Lucide](https://lucide.dev) (licença ISC, em `public/vendor/lucide-LICENSE.txt`) e ícones próprios.
 - 3D do Bola Kart: [three.js](https://threejs.org) (licença MIT).
+- Cartas do Truco: baralho espanhol de Germarquezm e Basquetteur, da Wikimedia Commons (licença CC BY-SA 3.0), com as moedas de ouro redesenhadas. Detalhes em `public/cartas/LICENCA.txt`.
+- Envio de e-mail: [Nodemailer](https://nodemailer.com) (licença MIT-0).
 - Músicas e efeitos sonoros: feitos pelo próprio Distopia, na hora, sem arquivos de áudio.

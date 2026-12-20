@@ -10,9 +10,10 @@
   },
   "dependencies": {
     "express": "^4.21.2",
+    "nodemailer": "^10.6.8",
     "socket.io": "^4.8.1"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20"
   }
 }

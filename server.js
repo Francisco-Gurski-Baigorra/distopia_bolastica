@@ -8,11 +8,25 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
+const os = require('os');
 const { Server } = require('socket.io');
 
 const PASTA = __dirname;
 const ARQ_CONFIG = path.join(PASTA, 'configuracao.json');
-const PASTA_DADOS = path.join(PASTA, 'dados');
+
+// Os dados (contas, mensagens, figurinhas, fotos e horas) ficam FORA da pasta do programa,
+// na pasta do usuário do computador. Assim dá para apagar a pasta do programa e colocar
+// uma versão nova sem perder nada.
+function pastaDosDados() {
+  if (process.env.DISTOPIA_DADOS) return path.resolve(process.env.DISTOPIA_DADOS);
+  const casa = os.homedir();
+  if (process.platform === 'win32') return path.join(process.env.APPDATA || path.join(casa, 'AppData', 'Roaming'), 'Distopia Bolastica');
+  if (process.platform === 'darwin') return path.join(casa, 'Library', 'Application Support', 'Distopia Bolastica');
+  return path.join(process.env.XDG_DATA_HOME || path.join(casa, '.local', 'share'), 'distopia-bolastica');
+}
+const PASTA_DADOS = pastaDosDados();
+const PASTA_DADOS_ANTIGA = path.join(PASTA, 'dados');
+const ARQ_CONFIG_COPIA = path.join(PASTA_DADOS, 'configuracao-copia.json');
 const ARQ_MSGS = path.join(PASTA_DADOS, 'mensagens.json');
 const ARQ_NOMES = path.join(PASTA_DADOS, 'nomes-das-salas.json');
 const PASTA_AVATARES = path.join(PASTA_DADOS, 'avatares');
@@ -27,14 +41,44 @@ const SONS_SOUNDBOARD = ['buzina', 'badumtss', 'fracasso', 'plateia', 'pum', 'gr
 // Aviso que aparece no canto da tela: texto + nome do ícone
 const av = (texto, icone) => ({ texto, icone });
 
-// ---------- Configuração ----------
-// Quem baixar do GitHub não recebe o configuracao.json (ele tem a senha);
-// na primeira vez, cria um a partir do exemplo.
-const ARQ_EXEMPLO = path.join(PASTA, 'configuracao.exemplo.json');
-if (!fs.existsSync(ARQ_CONFIG) && fs.existsSync(ARQ_EXEMPLO)) {
+// ---------- Dados antigos (versões que guardavam tudo em "dados", dentro do programa) ----------
+// Se existir uma pasta "dados" dentro do programa, ela é copiada para a pasta nova.
+// Antes de copiar, o que já estava na pasta nova vai para uma cópia de segurança.
+function importarDadosAntigos() {
+  if (!fs.existsSync(PASTA_DADOS_ANTIGA)) return;
   try {
-    fs.copyFileSync(ARQ_EXEMPLO, ARQ_CONFIG);
-    console.log('Criei o configuracao.json. Abra ele e troque a senha!');
+    fs.mkdirSync(PASTA_DADOS, { recursive: true });
+    const jaTinha = fs.readdirSync(PASTA_DADOS).filter((f) => f !== 'copias-de-seguranca' && f !== 'configuracao-copia.json');
+    if (jaTinha.length) {
+      const destino = path.join(PASTA_DADOS, 'copias-de-seguranca', 'antes-de-importar-' + new Date().toISOString().replace(/[:.]/g, '-'));
+      fs.mkdirSync(destino, { recursive: true });
+      for (const f of jaTinha) fs.cpSync(path.join(PASTA_DADOS, f), path.join(destino, f), { recursive: true });
+    }
+    fs.cpSync(PASTA_DADOS_ANTIGA, PASTA_DADOS, { recursive: true });
+    let novoNome = path.join(PASTA, 'dados-antigos-ja-copiados');
+    if (fs.existsSync(novoNome)) novoNome += '-' + Date.now();
+    fs.renameSync(PASTA_DADOS_ANTIGA, novoNome);
+    console.log('  Copiei os dados da pasta "dados" antiga para a pasta nova de dados.');
+  } catch (e) {
+    console.error('  Não consegui copiar a pasta "dados" antiga:', e.message);
+  }
+}
+importarDadosAntigos();
+
+// ---------- Configuração ----------
+// Quem baixar do GitHub não recebe o configuracao.json (ele tem a senha).
+// Se ele sumiu (ex.: a pasta do programa foi apagada), volta a cópia guardada na pasta de dados;
+// se nunca existiu, cria um a partir do exemplo.
+const ARQ_EXEMPLO = path.join(PASTA, 'configuracao.exemplo.json');
+if (!fs.existsSync(ARQ_CONFIG)) {
+  try {
+    if (fs.existsSync(ARQ_CONFIG_COPIA)) {
+      fs.copyFileSync(ARQ_CONFIG_COPIA, ARQ_CONFIG);
+      console.log('  Recuperei o seu configuracao.json (senha, canais e e-mail) da pasta de dados.');
+    } else if (fs.existsSync(ARQ_EXEMPLO)) {
+      fs.copyFileSync(ARQ_EXEMPLO, ARQ_CONFIG);
+      console.log('  Criei o configuracao.json. Abra ele e troque a senha!');
+    }
   } catch (e) { /* segue com os padrões */ }
 }
 
@@ -61,26 +105,73 @@ function lerConfig() {
     canaisVoz: lista(c.canaisDeVoz, ['Sala 1', 'Sala 2']),
     maxHistorico: Number(c.mensagensGuardadasPorCanal || 300),
     turn,
+    email: c.email && typeof c.email === 'object' ? c.email : null,
+    lido: Object.keys(c).length > 0,
   };
 }
 
 const cfg = lerConfig();
+// guarda uma cópia da configuração junto com os dados
+if (cfg.lido) {
+  try {
+    fs.mkdirSync(PASTA_DADOS, { recursive: true });
+    fs.copyFileSync(ARQ_CONFIG, ARQ_CONFIG_COPIA);
+  } catch { /* sem problema */ }
+}
 // ---------- Arquivos JSON da pasta "dados" ----------
 function lerJson(arq, padrao) {
   try { return JSON.parse(fs.readFileSync(arq, 'utf8')); } catch { return padrao; }
 }
 const timersSalvar = {};
+const pendentes = new Map(); // arquivo -> objeto esperando para ser gravado
+function gravarAgora(arq, obj) {
+  try {
+    fs.mkdirSync(path.dirname(arq), { recursive: true });
+    // grava num arquivo temporário e troca de uma vez: se o PC desligar no meio, o arquivo antigo continua inteiro
+    fs.writeFileSync(arq + '.tmp', JSON.stringify(obj));
+    fs.renameSync(arq + '.tmp', arq);
+  } catch (e) {
+    console.error('Erro ao salvar ' + path.basename(arq) + ':', e.message);
+  }
+}
 function salvarJson(arq, obj) {
   clearTimeout(timersSalvar[arq]);
+  pendentes.set(arq, obj);
   timersSalvar[arq] = setTimeout(() => {
-    try {
-      fs.mkdirSync(path.dirname(arq), { recursive: true });
-      fs.writeFileSync(arq, JSON.stringify(obj));
-    } catch (e) {
-      console.error('Erro ao salvar ' + path.basename(arq) + ':', e.message);
-    }
+    pendentes.delete(arq);
+    gravarAgora(arq, obj);
   }, 500);
 }
+function gravarPendentes() {
+  for (const [arq, obj] of pendentes) gravarAgora(arq, obj);
+  pendentes.clear();
+}
+// fechar a janela preta (ou Ctrl+C) grava o que faltava antes de sair
+for (const sinal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
+  try {
+    process.on(sinal, () => { gravarPendentes(); process.exit(0); });
+  } catch { /* sinal não existe neste sistema */ }
+}
+process.on('exit', gravarPendentes);
+
+// ---------- Cópias de segurança (uma por dia, guarda as 10 últimas) ----------
+function copiaDeSeguranca() {
+  try {
+    const raiz = path.join(PASTA_DADOS, 'copias-de-seguranca');
+    const destino = path.join(raiz, new Date().toISOString().slice(0, 10));
+    if (fs.existsSync(destino) || !fs.existsSync(PASTA_DADOS)) return;
+    const arquivos = fs.readdirSync(PASTA_DADOS).filter((f) => f.endsWith('.json'));
+    if (!arquivos.length) return;
+    fs.mkdirSync(destino, { recursive: true });
+    for (const f of arquivos) fs.copyFileSync(path.join(PASTA_DADOS, f), path.join(destino, f));
+    const dias = fs.readdirSync(raiz).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort();
+    for (const velho of dias.slice(0, -10)) fs.rmSync(path.join(raiz, velho), { recursive: true, force: true });
+  } catch (e) {
+    console.error('Não consegui fazer a cópia de segurança:', e.message);
+  }
+}
+copiaDeSeguranca();
+setInterval(copiaDeSeguranca, 6 * 60 * 60 * 1000).unref();
 
 // ---------- Canais (com nomes que podem ser trocados pelo app) ----------
 // O id fica fixo (vem do configuracao.json); o nome mostrado pode ser renomeado.
@@ -193,37 +284,36 @@ app.use(express.static(path.join(PASTA, 'public')));
 app.use('/avatares', express.static(PASTA_AVATARES, { maxAge: '365d' }));
 app.use('/figurinhas', express.static(PASTA_FIGURINHAS, { maxAge: '365d' }));
 app.use('/imagens', express.static(PASTA_IMAGENS, { maxAge: '365d' }));
+// ---------- E-mail e contas ----------
+const email = require('./email')(cfg.email, () => cfg.nome);
+const contas = require('./contas')({
+  pastaDados: PASTA_DADOS, senhaDoGrupo: () => cfg.senha, lerJson, salvarJson, email, nomeServidor: () => cfg.nome,
+});
+app.use('/api/contas', contas.rotas);
+
 const servidor = http.createServer(app);
 const io = new Server(servidor, { maxHttpBufferSize: 4e6 });
 
-// ---------- Senha ----------
-function senhaConfere(s) {
-  const a = Buffer.from(String(s || ''));
-  const b = Buffer.from(cfg.senha);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-const falhas = new Map(); // ip -> { n, ate }
-
+// ---------- Contas ----------
+// Cada pessoa tem conta (e-mail, usuário e senha). O navegador guarda um "token" de sessão
+// e manda ele ao conectar. A senha do grupo só é pedida na hora de criar a conta.
 io.use((socket, next) => {
-  const h = socket.handshake.headers;
-  const ip =
-    h['cf-connecting-ip'] ||
-    (h['x-forwarded-for'] ? String(h['x-forwarded-for']).split(',')[0].trim() : '') ||
-    socket.handshake.address;
-  const f = falhas.get(ip);
-  if (f && f.ate > Date.now()) return next(new Error('muitas-tentativas'));
-
-  const { senha, nome } = socket.handshake.auth || {};
-  if (!senhaConfere(senha)) {
-    const n = (f ? f.n : 0) + 1;
-    falhas.set(ip, { n, ate: n >= 5 ? Date.now() + 5 * 60 * 1000 : 0 });
-    return next(new Error('senha-errada'));
-  }
-  falhas.delete(ip);
-  const apelido = String(nome || '').trim().slice(0, 32);
-  if (!apelido) return next(new Error('nome-vazio'));
-  socket.data.nome = apelido;
+  const { token } = socket.handshake.auth || {};
+  const sessao = contas.validarSessao(token);
+  if (!sessao) return next(new Error('sessao-invalida'));
+  socket.data.nome = sessao.conta.usuario;
+  socket.data.contaId = sessao.conta.id;
+  socket.data.hashSessao = sessao.hashSessao;
   next();
+});
+// trocou a senha (ou usou o código): derruba a conta dos outros lugares
+contas.quandoEncerrar((contaId, menosEsta) => {
+  for (const s of io.sockets.sockets.values()) {
+    if (s.data.contaId === contaId && s.data.hashSessao !== menosEsta) {
+      s.emit('sessao-encerrada');
+      s.disconnect(true);
+    }
+  }
 });
 
 // ---------- Pessoas online ----------
@@ -268,6 +358,13 @@ setInterval(() => {
 }, 10000);
 
 io.on('connection', (socket) => {
+  // a mesma conta aberta em outra aba ou aparelho: a antiga sai
+  for (const outro of io.sockets.sockets.values()) {
+    if (outro.id !== socket.id && outro.data.contaId === socket.data.contaId) {
+      outro.emit('conta-em-outro-lugar');
+      outro.disconnect(true);
+    }
+  }
   const eu = { id: socket.id, nome: socket.data.nome, voz: null, mudo: false, surdo: false, camId: null, telaId: null };
   const envios = []; // horários das últimas mensagens (anti-spam)
   let ultimoDigitando = 0;
@@ -280,6 +377,7 @@ io.on('connection', (socket) => {
   socket.emit('inicio', {
     nome: cfg.nome,
     eu: socket.id,
+    meuNome: eu.nome,
     ...listaCanais(),
     historico: historicoAtual(),
     avatares,
@@ -289,6 +387,24 @@ io.on('connection', (socket) => {
   enviarUsuarios();
 
   const acharCanal = (canal) => historico[canal] && canaisTexto.some((c) => c.id === canal);
+
+  // ----- Conta -----
+  socket.on('conta-dados', (cb) => {
+    if (typeof cb === 'function') cb(contas.dados(socket.data.contaId));
+  });
+  socket.on('trocar-senha', async (d, cb) => {
+    if (typeof cb !== 'function') return;
+    cb(await contas.trocarSenha(socket.data.contaId, socket.data.hashSessao, d && d.atual, d && d.nova));
+  });
+  socket.on('trocar-email', async (d, cb) => {
+    if (typeof cb !== 'function') return;
+    cb(await contas.trocarEmail(socket.data.contaId, d && d.senha, d && d.email));
+  });
+  socket.on('sair-conta', (cb) => {
+    contas.sairDaSessao(socket.data.hashSessao);
+    if (typeof cb === 'function') cb({ ok: true });
+    setTimeout(() => socket.disconnect(true), 50);
+  });
 
   socket.on('mensagem', (dados) => {
     const { canal, texto, figurinha, imagem, resposta } = dados || {};
@@ -585,12 +701,51 @@ io.on('connection', (socket) => {
   });
 });
 
+// ---------- Comandos na janela preta (só o dono do servidor tem acesso) ----------
+if (process.stdin.isTTY) {
+  const rl = require('readline').createInterface({ input: process.stdin });
+  rl.on('line', (linha) => {
+    const [cmd, ...resto] = linha.trim().split(/\s+/);
+    const alvo = resto.join(' ');
+    if (!cmd) return;
+    if (cmd === 'ajuda') {
+      console.log('  Comandos: contas | codigo <usuário ou e-mail> | apagar <usuário ou e-mail> | pasta');
+    } else if (cmd === 'contas') {
+      const lista = contas.listar();
+      console.log(`  ${lista.length} conta(s):`);
+      for (const c of lista) console.log(`   - ${c.usuario}  <${c.email}>  criada em ${new Date(c.criada).toLocaleDateString('pt-BR')}`);
+    } else if (cmd === 'codigo') {
+      const r = alvo && contas.gerarCodigo(alvo);
+      if (r) console.log(`  >>> CÓDIGO PARA ${r.usuario.toUpperCase()} TROCAR A SENHA: ${r.codigo}  (vale ${r.minutos} minutos)`);
+      else console.log('  Não achei essa conta. Use: codigo <usuário ou e-mail>');
+    } else if (cmd === 'apagar') {
+      const nome = alvo && contas.apagar(alvo);
+      console.log(nome ? `  Conta de ${nome} apagada (a pessoa pode criar de novo).` : '  Não achei essa conta. Use: apagar <usuário ou e-mail>');
+    } else if (cmd === 'pasta') {
+      console.log('  Pasta de dados: ' + PASTA_DADOS);
+    } else {
+      console.log('  Comando desconhecido. Digite ajuda.');
+    }
+  });
+}
+
 servidor.listen(cfg.porta, () => {
   console.log('');
   console.log(`  ${cfg.nome} está no ar!`);
   console.log(`  Abra no seu navegador:  http://localhost:${cfg.porta}`);
+  console.log(`  Seus dados (contas, mensagens, figurinhas, fotos e horas) ficam em:`);
+  console.log(`     ${PASTA_DADOS}`);
   console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos"');
   console.log('  (ou o "2b-link-com-nome", que cria https://distopia-bolastica.loca.lt).');
+  console.log(`  Contas criadas: ${contas.total()}  (digite "ajuda" aqui para ver os comandos)`);
+  if (email.problema()) console.log('  E-mail: ' + email.problema());
+  else if (email.configurado()) {
+    email.testar()
+      .then(() => console.log('  E-mail do "esqueci a senha": funcionando.'))
+      .catch((e) => console.log('  E-mail do "esqueci a senha": NÃO funcionou (' + e.message + '). Confira o e-mail e a senha de app no configuracao.json.'));
+  } else {
+    console.log('  E-mail ainda não configurado: os códigos de "esqueci a senha" aparecem nesta janela.');
+  }
   if (cfg.senha === 'troque-esta-senha') {
     console.log('');
     console.log('  ATENÇÃO: troque a senha no arquivo configuracao.json antes de chamar os amigos!');
