@@ -1,0 +1,445 @@
+'use strict';
+// Distopia Bolastica — servidor. Guarda as mensagens, mostra quem está online e
+// faz a "ponte" para que os navegadores se conectem direto entre si
+// (voz, câmera e tela vão de pessoa para pessoa via WebRTC).
+
+const express = require('express');
+const http = require('http');
+const path = require('path');
+const fs = require('fs');
+const crypto = require('crypto');
+const { Server } = require('socket.io');
+
+const PASTA = __dirname;
+const ARQ_CONFIG = path.join(PASTA, 'configuracao.json');
+const PASTA_DADOS = path.join(PASTA, 'dados');
+const ARQ_MSGS = path.join(PASTA_DADOS, 'mensagens.json');
+const ARQ_NOMES = path.join(PASTA_DADOS, 'nomes-das-salas.json');
+const PASTA_AVATARES = path.join(PASTA_DADOS, 'avatares');
+const ARQ_AVATARES = path.join(PASTA_DADOS, 'avatares.json');
+const PASTA_FIGURINHAS = path.join(PASTA_DADOS, 'figurinhas');
+const ARQ_FIGURINHAS = path.join(PASTA_DADOS, 'figurinhas.json');
+const PASTA_FIXAS = path.join(PASTA, 'public', 'figurinhas-fixas');
+
+// ---------- Configuração ----------
+// Quem baixar do GitHub não recebe o configuracao.json (ele tem a senha);
+// na primeira vez, cria um a partir do exemplo.
+const ARQ_EXEMPLO = path.join(PASTA, 'configuracao.exemplo.json');
+if (!fs.existsSync(ARQ_CONFIG) && fs.existsSync(ARQ_EXEMPLO)) {
+  try {
+    fs.copyFileSync(ARQ_EXEMPLO, ARQ_CONFIG);
+    console.log('Criei o configuracao.json. Abra ele e troque a senha!');
+  } catch (e) { /* segue com os padrões */ }
+}
+
+function lerConfig() {
+  let c = {};
+  try {
+    c = JSON.parse(fs.readFileSync(ARQ_CONFIG, 'utf8'));
+  } catch (e) {
+    console.warn('Não consegui ler configuracao.json (' + e.message + '). Usando valores padrão.');
+  }
+  const lista = (v, padrao) =>
+    Array.isArray(v) && v.length ? v.map((s) => String(s).trim()).filter(Boolean) : padrao;
+  let turn = null;
+  if (process.env.TURN_URL) {
+    turn = { urls: process.env.TURN_URL, username: process.env.TURN_USUARIO, credential: process.env.TURN_SENHA };
+  } else if (c.turn && c.turn.urls) {
+    turn = { urls: c.turn.urls, username: c.turn.username, credential: c.turn.credential };
+  }
+  return {
+    nome: process.env.NOME_SERVIDOR || c.nomeDoServidor || 'Distopia Bolastica',
+    senha: String(process.env.SENHA || c.senha || 'troque-esta-senha'),
+    porta: Number(process.env.PORT || c.porta || 3000),
+    canaisTexto: lista(c.canaisDeTexto, ['geral', 'jogos']),
+    canaisVoz: lista(c.canaisDeVoz, ['Sala 1', 'Sala 2']),
+    maxHistorico: Number(c.mensagensGuardadasPorCanal || 300),
+    turn,
+  };
+}
+
+const cfg = lerConfig();
+// ---------- Arquivos JSON da pasta "dados" ----------
+function lerJson(arq, padrao) {
+  try { return JSON.parse(fs.readFileSync(arq, 'utf8')); } catch { return padrao; }
+}
+const timersSalvar = {};
+function salvarJson(arq, obj) {
+  clearTimeout(timersSalvar[arq]);
+  timersSalvar[arq] = setTimeout(() => {
+    try {
+      fs.mkdirSync(path.dirname(arq), { recursive: true });
+      fs.writeFileSync(arq, JSON.stringify(obj));
+    } catch (e) {
+      console.error('Erro ao salvar ' + path.basename(arq) + ':', e.message);
+    }
+  }, 500);
+}
+
+// ---------- Canais (com nomes que podem ser trocados pelo app) ----------
+// O id fica fixo (vem do configuracao.json); o nome mostrado pode ser renomeado.
+const nomesNovos = lerJson(ARQ_NOMES, {});
+const canaisTexto = cfg.canaisTexto.map((nome) => ({ id: 'texto:' + nome, nome }));
+const canaisVoz = cfg.canaisVoz.map((nome) => ({ id: 'voz:' + nome, nome }));
+const comNome = (c) => ({ id: c.id, nome: nomesNovos[c.id] || c.nome });
+const listaCanais = () => ({ canaisTexto: canaisTexto.map(comNome), canaisVoz: canaisVoz.map(comNome) });
+
+// ---------- Fotos de perfil ----------
+// Guardadas em dados/avatares/<apelido em hexadecimal>.jpg
+const avatares = lerJson(ARQ_AVATARES, {}); // chave -> versão
+// ---------- Figurinhas ----------
+// "Fixas": imagens colocadas na pasta public/figurinhas-fixas (ninguém apaga pelo app).
+// Enviadas pelo chat: ficam em dados/figurinhas e só quem enviou pode apagar.
+const figurinhasEnviadas = lerJson(ARQ_FIGURINHAS, []); // [{ id, ext, autor, ts }]
+const EXTENSOES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' };
+function listaFigurinhas() {
+  let fixas = [];
+  try {
+    fixas = fs.readdirSync(PASTA_FIXAS)
+      .filter((f) => /\.(jpe?g|png|gif|webp)$/i.test(f))
+      .sort()
+      .map((f) => ({ id: 'fixa:' + f, url: '/figurinhas-fixas/' + encodeURIComponent(f), autor: null }));
+  } catch { /* pasta não existe */ }
+  const enviadas = figurinhasEnviadas.map((f) => ({ id: f.id, url: `/figurinhas/${f.id}.${f.ext}`, autor: f.autor }));
+  return [...fixas, ...enviadas];
+}
+function confereImagem(buf, ext) {
+  if (ext === 'jpg') return buf[0] === 0xff && buf[1] === 0xd8;
+  if (ext === 'png') return buf[0] === 0x89 && buf.toString('ascii', 1, 4) === 'PNG';
+  if (ext === 'gif') return buf.toString('ascii', 0, 3) === 'GIF';
+  if (ext === 'webp') return buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP';
+  return false;
+}
+
+// ---------- Bot de música (YouTube sincronizado, uma fila por sala de voz) ----------
+const musicas = new Map(); // canal -> { atual, fila, tocando, inicio, pausadoEm }
+const estadoMusica = (canal) => {
+  if (!musicas.has(canal)) musicas.set(canal, { atual: null, fila: [], tocando: false, inicio: 0, pausadoEm: 0 });
+  return musicas.get(canal);
+};
+function idDoYoutube(link) {
+  const t = String(link || '').trim();
+  if (/^[\w-]{11}$/.test(t)) return t;
+  try {
+    const u = new URL(t);
+    const host = u.hostname.replace(/^(www|m|music)\./, '');
+    if (host === 'youtu.be') return u.pathname.slice(1, 12);
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.searchParams.get('v')) return u.searchParams.get('v').slice(0, 11);
+      const m = /^\/(?:shorts|embed|live|v)\/([\w-]{11})/.exec(u.pathname);
+      if (m) return m[1];
+    }
+  } catch { /* não é link */ }
+  return null;
+}
+async function tituloDoYoutube(videoId) {
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${videoId}`,
+      { signal: AbortSignal.timeout(5000) });
+    if (r.ok) return String((await r.json()).title || '').slice(0, 150);
+  } catch { /* sem internet ou vídeo privado */ }
+  return 'Vídeo do YouTube';
+}
+function tocarItem(canal, item) {
+  const e = estadoMusica(canal);
+  e.atual = item;
+  e.tocando = !!item;
+  e.inicio = Date.now();
+  e.pausadoEm = 0;
+}
+function avancarMusica(canal) {
+  const e = estadoMusica(canal);
+  tocarItem(canal, e.fila.shift() || null);
+}
+const enviarMusica = (canal) => io.to(canal).emit('musica', { canal, ...estadoMusica(canal) });
+
+const chaveAvatar = (nome) => Buffer.from(String(nome).toLowerCase(), 'utf8').toString('hex');
+const iceServers = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+];
+if (cfg.turn) iceServers.push(cfg.turn);
+
+// ---------- Histórico de mensagens ----------
+let historico = {};
+try {
+  historico = JSON.parse(fs.readFileSync(ARQ_MSGS, 'utf8'));
+} catch (e) {
+  historico = {};
+}
+for (const c of canaisTexto) if (!Array.isArray(historico[c.id])) historico[c.id] = [];
+
+const salvarHistorico = () => salvarJson(ARQ_MSGS, historico);
+
+function historicoAtual() {
+  const h = {};
+  for (const c of canaisTexto) h[c.id] = historico[c.id];
+  return h;
+}
+
+// ---------- Servidor web ----------
+const app = express();
+app.disable('x-powered-by');
+app.use(express.static(path.join(PASTA, 'public')));
+app.use('/avatares', express.static(PASTA_AVATARES, { maxAge: '365d' }));
+app.use('/figurinhas', express.static(PASTA_FIGURINHAS, { maxAge: '365d' }));
+const servidor = http.createServer(app);
+const io = new Server(servidor, { maxHttpBufferSize: 3e6 });
+
+// ---------- Senha ----------
+function senhaConfere(s) {
+  const a = Buffer.from(String(s || ''));
+  const b = Buffer.from(cfg.senha);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+const falhas = new Map(); // ip -> { n, ate }
+
+io.use((socket, next) => {
+  const h = socket.handshake.headers;
+  const ip =
+    h['cf-connecting-ip'] ||
+    (h['x-forwarded-for'] ? String(h['x-forwarded-for']).split(',')[0].trim() : '') ||
+    socket.handshake.address;
+  const f = falhas.get(ip);
+  if (f && f.ate > Date.now()) return next(new Error('muitas-tentativas'));
+
+  const { senha, nome } = socket.handshake.auth || {};
+  if (!senhaConfere(senha)) {
+    const n = (f ? f.n : 0) + 1;
+    falhas.set(ip, { n, ate: n >= 5 ? Date.now() + 5 * 60 * 1000 : 0 });
+    return next(new Error('senha-errada'));
+  }
+  falhas.delete(ip);
+  const apelido = String(nome || '').trim().slice(0, 32);
+  if (!apelido) return next(new Error('nome-vazio'));
+  socket.data.nome = apelido;
+  next();
+});
+
+// ---------- Pessoas online ----------
+const usuarios = new Map(); // socket.id -> dados públicos
+const enviarUsuarios = () => io.emit('usuarios', [...usuarios.values()]);
+
+io.on('connection', (socket) => {
+  const eu = { id: socket.id, nome: socket.data.nome, voz: null, mudo: false, camId: null, telaId: null };
+  usuarios.set(socket.id, eu);
+  console.log(`+ ${eu.nome} entrou`);
+
+  socket.emit('inicio', {
+    nome: cfg.nome,
+    eu: socket.id,
+    ...listaCanais(),
+    historico: historicoAtual(),
+    avatares,
+    figurinhas: listaFigurinhas(),
+    iceServers,
+  });
+  enviarUsuarios();
+
+  socket.on('mensagem', (dados) => {
+    const { canal, texto, figurinha } = dados || {};
+    if (!historico[canal] || !canaisTexto.some((c) => c.id === canal)) return;
+    const m = { id: crypto.randomUUID(), autor: eu.nome, ts: Date.now() };
+    if (figurinha) {
+      const fig = listaFigurinhas().find((f) => f.id === figurinha);
+      if (!fig) return;
+      m.fig = fig.url;
+    } else {
+      const t = String(texto || '').trim().slice(0, 2000);
+      if (!t) return;
+      m.texto = t;
+    }
+    historico[canal].push(m);
+    const excesso = historico[canal].length - cfg.maxHistorico;
+    if (excesso > 0) historico[canal].splice(0, excesso);
+    io.emit('mensagem', { canal, m });
+    salvarHistorico();
+  });
+
+  socket.on('renomear-canal', (dados) => {
+    const { id, nome } = dados || {};
+    const canal = [...canaisTexto, ...canaisVoz].find((c) => c.id === id);
+    const novo = String(nome || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!canal || !novo) return;
+    if (novo === canal.nome) delete nomesNovos[id];
+    else nomesNovos[id] = novo;
+    salvarJson(ARQ_NOMES, nomesNovos);
+    console.log(`  ${eu.nome} renomeou "${canal.nome}" para "${novo}"`);
+    io.emit('canais', listaCanais());
+  });
+
+  socket.on('avatar', (foto) => {
+    const chave = chaveAvatar(eu.nome);
+    const arq = path.join(PASTA_AVATARES, chave + '.jpg');
+    if (foto === null) {
+      delete avatares[chave];
+      fs.rm(arq, { force: true }, () => {});
+    } else {
+      const prefixo = 'data:image/jpeg;base64,';
+      if (typeof foto !== 'string' || !foto.startsWith(prefixo) || foto.length > 500000) return;
+      const buf = Buffer.from(foto.slice(prefixo.length), 'base64');
+      if (buf.length < 100 || buf[0] !== 0xff || buf[1] !== 0xd8) return; // precisa ser JPEG
+      try {
+        fs.mkdirSync(PASTA_AVATARES, { recursive: true });
+        fs.writeFileSync(arq, buf);
+      } catch (e) {
+        console.error('Erro ao salvar foto:', e.message);
+        return;
+      }
+      avatares[chave] = Date.now();
+    }
+    salvarJson(ARQ_AVATARES, avatares);
+    io.emit('avatares', avatares);
+  });
+
+  socket.on('nova-figurinha', (foto) => {
+    const m = /^data:(image\/(?:jpeg|png|webp|gif));base64,/.exec(typeof foto === 'string' ? foto : '');
+    if (!m || foto.length > 2800000) return socket.emit('aviso', 'Essa figurinha é grande demais (máximo 2 MB).');
+    const ext = EXTENSOES[m[1]];
+    const buf = Buffer.from(foto.slice(m[0].length), 'base64');
+    if (!confereImagem(buf, ext)) return socket.emit('aviso', 'Esse arquivo não parece ser uma imagem.');
+    const id = crypto.randomUUID();
+    try {
+      fs.mkdirSync(PASTA_FIGURINHAS, { recursive: true });
+      fs.writeFileSync(path.join(PASTA_FIGURINHAS, `${id}.${ext}`), buf);
+    } catch (e) {
+      console.error('Erro ao salvar figurinha:', e.message);
+      return;
+    }
+    figurinhasEnviadas.push({ id, ext, autor: eu.nome, ts: Date.now() });
+    salvarJson(ARQ_FIGURINHAS, figurinhasEnviadas);
+    io.emit('figurinhas', listaFigurinhas());
+  });
+
+  socket.on('apagar-figurinha', (id) => {
+    const i = figurinhasEnviadas.findIndex((f) => f.id === id && f.autor === eu.nome);
+    if (i < 0) return;
+    const [f] = figurinhasEnviadas.splice(i, 1);
+    fs.rm(path.join(PASTA_FIGURINHAS, `${f.id}.${f.ext}`), { force: true }, () => {});
+    salvarJson(ARQ_FIGURINHAS, figurinhasEnviadas);
+    io.emit('figurinhas', listaFigurinhas());
+  });
+
+  // Relógio: o navegador pergunta a hora do servidor para sincronizar a música
+  socket.on('hora', (cb) => typeof cb === 'function' && cb(Date.now()));
+
+  socket.on('musica-adicionar', async (link) => {
+    const canal = eu.voz;
+    if (!canal) return;
+    const videoId = idDoYoutube(link);
+    if (!videoId) return socket.emit('aviso', 'Esse link não é do YouTube. Copie o link do vídeo e cole aqui.');
+    const e = estadoMusica(canal);
+    if (e.fila.length >= 100) return socket.emit('aviso', 'A fila já tem 100 músicas.');
+    const titulo = await tituloDoYoutube(videoId);
+    if (eu.voz !== canal) return;
+    const item = { id: crypto.randomUUID(), videoId, titulo, quem: eu.nome };
+    if (!e.atual) tocarItem(canal, item);
+    else e.fila.push(item);
+    io.to(canal).emit('aviso', `🎵 ${eu.nome} colocou: ${titulo}`);
+    enviarMusica(canal);
+  });
+
+  socket.on('musica-pausar', () => {
+    const e = eu.voz && estadoMusica(eu.voz);
+    if (!e || !e.atual || !e.tocando) return;
+    e.pausadoEm = (Date.now() - e.inicio) / 1000;
+    e.tocando = false;
+    enviarMusica(eu.voz);
+  });
+
+  socket.on('musica-continuar', () => {
+    const e = eu.voz && estadoMusica(eu.voz);
+    if (!e || !e.atual || e.tocando) return;
+    e.inicio = Date.now() - e.pausadoEm * 1000;
+    e.tocando = true;
+    enviarMusica(eu.voz);
+  });
+
+  socket.on('musica-pular', () => {
+    if (!eu.voz || !estadoMusica(eu.voz).atual) return;
+    io.to(eu.voz).emit('aviso', `⏭ ${eu.nome} pulou a música`);
+    avancarMusica(eu.voz);
+    enviarMusica(eu.voz);
+  });
+
+  socket.on('musica-remover', (id) => {
+    const e = eu.voz && estadoMusica(eu.voz);
+    if (!e) return;
+    e.fila = e.fila.filter((m) => m.id !== id);
+    enviarMusica(eu.voz);
+  });
+
+  // Vários navegadores avisam que a música acabou; só o primeiro aviso conta
+  socket.on('musica-terminou', (dados) => {
+    const e = eu.voz && estadoMusica(eu.voz);
+    const { id, erro } = dados || {};
+    if (!e || !e.atual || e.atual.id !== id) return;
+    if (erro) io.to(eu.voz).emit('aviso', `⚠️ "${e.atual.titulo}" não pode tocar fora do YouTube. Pulando...`);
+    avancarMusica(eu.voz);
+    enviarMusica(eu.voz);
+  });
+
+  function sairVoz() {
+    if (!eu.voz) return;
+    socket.to(eu.voz).emit('par-saiu', socket.id);
+    socket.leave(eu.voz);
+    const sala = eu.voz;
+    setImmediate(() => {
+      // sala vazia: para a música e limpa a fila
+      if (![...usuarios.values()].some((u) => u.voz === sala)) musicas.delete(sala);
+    });
+    eu.voz = null;
+    eu.camId = null;
+    eu.telaId = null;
+  }
+
+  socket.on('entrar-voz', (canal) => {
+    if (!canaisVoz.some((c) => c.id === canal) || eu.voz === canal) return;
+    sairVoz();
+    const pares = [...usuarios.values()].filter((u) => u.voz === canal).map((u) => u.id);
+    eu.voz = canal;
+    socket.join(canal);
+    socket.emit('pares', pares);
+    socket.emit('musica', { canal, ...estadoMusica(canal) });
+    enviarUsuarios();
+  });
+
+  socket.on('sair-voz', () => {
+    sairVoz();
+    enviarUsuarios();
+  });
+
+  // Repassa as mensagens de conexão WebRTC só entre quem está na mesma sala
+  socket.on('sinal', (msg) => {
+    const { para, dados } = msg || {};
+    const outro = usuarios.get(para);
+    if (!outro || !eu.voz || outro.voz !== eu.voz) return;
+    io.to(para).emit('sinal', { de: socket.id, dados });
+  });
+
+  socket.on('estado', (e) => {
+    if (!eu.voz || !e) return;
+    eu.mudo = !!e.mudo;
+    eu.camId = typeof e.camId === 'string' ? e.camId.slice(0, 100) : null;
+    eu.telaId = typeof e.telaId === 'string' ? e.telaId.slice(0, 100) : null;
+    enviarUsuarios();
+  });
+
+  socket.on('disconnect', () => {
+    sairVoz();
+    usuarios.delete(socket.id);
+    console.log(`- ${eu.nome} saiu`);
+    enviarUsuarios();
+  });
+});
+
+servidor.listen(cfg.porta, () => {
+  console.log('');
+  console.log(`  ${cfg.nome} está no ar!`);
+  console.log(`  Abra no seu navegador:  http://localhost:${cfg.porta}`);
+  console.log('  Para seus amigos entrarem, rode também o "abrir-para-amigos".');
+  if (cfg.senha === 'troque-esta-senha') {
+    console.log('');
+    console.log('  ATENÇÃO: troque a senha no arquivo configuracao.json antes de chamar os amigos!');
+  }
+  console.log('');
+});

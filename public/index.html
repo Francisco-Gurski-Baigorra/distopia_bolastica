@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Distopia Bolastica</title>
+  <link rel="icon" href="logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="bolhas" class="bolhas" aria-hidden="true"></div>
+
+<div id="tela-login" class="login">
+  <div class="gosma-topo" aria-hidden="true"></div>
+  <form id="form-login" class="cartao">
+    <img src="logo.png" alt="" class="logo-grande">
+    <h1 class="titulo-gosma nome-servidor">Distopia Bolastica</h1>
+    <p class="sub">Entre com seu apelido e a senha do grupo.</p>
+    <label>Apelido
+      <input id="in-nome" maxlength="32" required autocomplete="nickname">
+    </label>
+    <label>Senha do grupo
+      <input id="in-senha" type="password" required autocomplete="current-password">
+    </label>
+    <button type="submit" class="primario">Entrar na gosma</button>
+    <p id="erro-login" class="erro"></p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <aside class="lateral">
+    <header class="topo-servidor">
+      <img src="logo.png" alt="" class="logo-mini">
+      <span class="nome-servidor">Distopia Bolastica</span>
+    </header>
+    <nav class="canais">
+      <div class="secao">Canais de texto</div>
+      <ul id="lista-texto"></ul>
+      <div class="secao">Canais de voz</div>
+      <ul id="lista-voz"></ul>
+    </nav>
+    <div id="painel-musica" class="painel-musica" hidden>
+      <button id="bt-musica-abrir" class="musica-topo" type="button">
+        <span>🎵 <b>Bot de música</b></span><span id="musica-seta">▾</span>
+      </button>
+      <div id="musica-corpo" class="musica-corpo">
+        <div class="musica-player">
+          <div id="yt-player"></div>
+          <div id="musica-vazio" class="musica-vazio">Nada tocando.<br>Cole um link do YouTube abaixo 👇</div>
+          <button id="bt-musica-ativar" class="musica-ativar" type="button" hidden>🔊 Clique para ouvir</button>
+        </div>
+        <div id="musica-titulo" class="musica-titulo"></div>
+        <div class="musica-controles">
+          <button id="bt-musica-play" type="button" title="Pausar / continuar para todos">⏸</button>
+          <button id="bt-musica-pular" type="button" title="Pular para a próxima">⏭</button>
+          <button id="bt-musica-mudo" type="button" title="Silenciar só para mim">🔊</button>
+          <input type="range" id="musica-volume" min="0" max="100" value="50" title="Volume (só para você)">
+        </div>
+        <form id="form-musica" class="form-musica">
+          <input id="in-musica" placeholder="Link do YouTube..." autocomplete="off">
+          <button class="primario" title="Colocar na fila">＋</button>
+        </form>
+        <ol id="musica-fila" class="musica-fila"></ol>
+      </div>
+    </div>
+    <div id="painel-voz" class="painel-voz" hidden>
+      <div class="conectado">🟢 Voz conectada<br><small id="voz-nome"></small></div>
+      <div class="controles">
+        <button id="bt-mic" title="Ligar/desligar microfone">🎤</button>
+        <button id="bt-cam" title="Ligar/desligar câmera">📷</button>
+        <button id="bt-tela" title="Compartilhar tela">🖥️</button>
+        <button id="bt-sair" class="perigo" title="Sair da sala de voz">📞</button>
+      </div>
+    </div>
+    <footer class="eu">
+      <button id="bt-perfil" class="bt-perfil" title="Trocar foto de perfil">
+        <span id="eu-avatar" class="av av-32"></span>
+        <span id="eu-nome"></span>
+      </button>
+      <button id="bt-config" class="bt-icone" title="Escolher microfone e câmera">⚙️</button>
+    </footer>
+  </aside>
+
+  <main class="principal">
+    <section id="area-video" class="area-video" hidden>
+      <div id="grade" class="grade" title="Clique duas vezes num vídeo para ver em tela cheia"></div>
+    </section>
+    <section class="chat">
+      <header class="topo-chat">
+        <span class="cerquilha">#</span> <span id="chat-nome"></span>
+        <button id="bt-renomear-chat" class="bt-icone" title="Renomear este canal">✏️</button>
+        <button id="bt-recolher" class="bt-recolher" type="button" hidden>Diminuir chat ▼</button>
+      </header>
+      <div id="mensagens" class="mensagens"></div>
+      <form id="form-msg" class="form-msg">
+        <div id="painel-figs" class="painel-figs" hidden>
+          <div class="painel-figs-topo">
+            <b class="titulo-gosma">Figurinhas</b>
+            <span class="sub">Clique para enviar</span>
+          </div>
+          <div id="grade-figs" class="grade-figs"></div>
+        </div>
+        <input id="in-msg" maxlength="2000" placeholder="Solte sua gosma aqui..." autocomplete="off">
+        <button type="button" id="bt-figurinhas" class="bt-figurinhas" title="Figurinhas">😜</button>
+        <input type="file" id="in-fig" accept="image/*" hidden>
+      </form>
+    </section>
+  </main>
+
+  <aside class="membros">
+    <div class="secao">Online — <span id="qtd-online">0</span></div>
+    <ul id="lista-membros"></ul>
+  </aside>
+</div>
+
+<dialog id="dlg-config">
+  <form method="dialog" class="cartao">
+    <h2 class="titulo-gosma">Áudio e vídeo</h2>
+    <label>Microfone <select id="sel-mic"></select></label>
+    <label>Câmera <select id="sel-cam"></select></label>
+    <label class="linha"><input type="checkbox" id="chk-sons"> Sons de pum ao entrar e sair da call</label>
+    <p class="sub">Se os nomes não aparecerem, entre numa sala de voz uma vez e permita o acesso.</p>
+    <button class="primario">Fechar</button>
+  </form>
+</dialog>
+
+<dialog id="dlg-perfil">
+  <form method="dialog" class="cartao">
+    <h2 class="titulo-gosma">Seu perfil</h2>
+    <div id="perfil-preview" class="av av-120 centro"></div>
+    <p class="sub" id="perfil-nome"></p>
+    <input type="file" id="in-foto" accept="image/*" hidden>
+    <button type="button" id="bt-escolher-foto" class="primario">Escolher foto</button>
+    <button type="button" id="bt-remover-foto" class="secundario">Remover foto</button>
+    <button class="secundario">Fechar</button>
+  </form>
+</dialog>
+
+<div id="audios" hidden></div>
+<div id="avisos" class="avisos"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://www.youtube.com/iframe_api" async></script>
+<script src="app.js"></script>
+</body>
+</html>

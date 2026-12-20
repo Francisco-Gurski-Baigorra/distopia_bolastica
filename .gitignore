@@ -1,0 +1,7 @@
+node_modules/
+dados/
+configuracao.json
+package-lock.json
+Thumbs.db
+desktop.ini
+.DS_Store

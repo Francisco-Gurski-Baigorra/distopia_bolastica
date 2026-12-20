@@ -1,0 +1,7 @@
+Quer trocar o som de pum por outro?
+
+Coloque aqui dois arquivos de audio com estes nomes exatos:
+  entrada.mp3  (toca quando alguem entra na call)
+  saida.mp3    (toca quando alguem sai da call)
+
+Se nao tiver nenhum arquivo aqui, o sistema faz o pum sozinho.

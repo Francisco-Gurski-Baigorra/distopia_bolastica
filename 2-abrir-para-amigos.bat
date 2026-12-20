@@ -1,0 +1,23 @@
+@echo off
+title MeuCord - link para os amigos
+set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%LOCALAPPDATA%\Microsoft\WindowsApps;%LOCALAPPDATA%\Microsoft\WinGet\Links;%ProgramFiles%\cloudflared;%ProgramFiles(x86)%\cloudflared;%PATH%"
+chcp 65001 >nul 2>nul
+
+cloudflared --version >nul 2>nul
+if errorlevel 1 (
+  echo Instalando o cloudflared, que cria o link seguro https para seus amigos...
+  winget install --id Cloudflare.cloudflared -e --accept-source-agreements --accept-package-agreements
+  echo.
+  echo  Pronto! FECHE esta janela e abra este arquivo de novo.
+  pause
+  exit /b
+)
+
+echo.
+echo  Deixe a janela "1-iniciar" aberta tambem.
+echo  Logo abaixo vai aparecer um endereco terminando em  .trycloudflare.com
+echo  Copie esse endereco e mande para seus amigos, junto com a senha.
+echo  Para encerrar, feche esta janela.
+echo.
+cloudflared tunnel --url http://localhost:3000
+pause

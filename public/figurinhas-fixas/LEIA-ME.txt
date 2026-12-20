@@ -1,0 +1,5 @@
+Figurinhas fixas do servidor
+
+Qualquer imagem (.jpg, .png, .gif ou .webp) colocada nesta pasta vira uma figurinha
+para todo mundo. Ninguem consegue apagar essas pelo chat.
+Depois de colocar, os amigos so precisam recarregar a pagina (F5).
