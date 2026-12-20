@@ -164,9 +164,10 @@ img.av { object-fit: cover; }
 .canal.nao-lido { color: var(--texto); }
 .canal.nao-lido .nome { font-weight: 800; }
 .contador { background: var(--rosa); color: #2a0b1a; font-size: 11px; font-weight: 800; min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; display: inline-grid; place-items: center; }
-.canal .lapis { visibility: hidden; padding: 2px; color: var(--texto-fraco); }
-.canal .lapis .ic { width: 15px; height: 15px; }
+.canal .lapis { visibility: hidden; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; margin-left: auto; background: none; border: 0; border-radius: 7px; color: var(--texto-fraco); opacity: .75; transition: opacity .15s, color .15s, background .15s; }
+.canal .lapis .ic { width: 14px; height: 14px; }
 .canal:hover .lapis { visibility: visible; }
+.canal .lapis:hover { opacity: 1; color: var(--rosa); background: #ffffff14; }
 .na-sala li { display: flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 6px 4px 28px; color: var(--texto-fraco); border-radius: 8px; cursor: pointer; }
 .na-sala li:hover { background: var(--fundo-4); color: var(--texto); }
 .na-sala li .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
