@@ -63,10 +63,6 @@ function restricoesCam() {
   const id = guardar.get('cam');
   return { deviceId: id ? { ideal: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
 }
-function qualidadeTela() {
-  const [h, fps] = (guardar.get('qualidade-tela') || '1080-30').split('-').map(Number);
-  return { height: { ideal: h }, frameRate: { ideal: fps, max: fps } };
-}
 
 // ================= Microfone (mudo, surdo, aperte-para-falar) =================
 const pttLigado = () => guardar.get('ptt') === 'sim';
@@ -119,6 +115,7 @@ function sairVoz(avisarServidor = true) {
   for (const id of [...pares.keys()]) fecharPar(id);
   for (const s of [micStream, camStream, telaStream]) s?.getTracks().forEach((t) => t.stop());
   micStream = camStream = telaStream = null;
+  encerrarEnvioTela();
   canalVoz = null;
   if (window.musicaSaiuDaSala) musicaSaiuDaSala();
   if (window.fecharJogoLocal) fecharJogoLocal();
@@ -226,14 +223,13 @@ async function alternarTela() {
   telaStream = s;
   const video = telaStream.getVideoTracks()[0];
   if (!telaStream.getAudioTracks().length) avisarSemSom(video);
-  if (video) {
-    video.contentHint = 'motion'; // prioriza fluidez (jogos)
-    video.addEventListener('ended', pararTela); // botão "parar" do navegador
-  }
-  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
-  enviarEstado();
+  if (video) video.addEventListener('ended', pararTela); // botão "parar" do navegador
   atualizarPainel();
   desenharVideos();
+  await iniciarEnvioTela(false); // nitidez ou fluidez (tela.js)
+  if (telaStream !== s) return; // parou ou saiu da sala enquanto isso
+  telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
+  enviarEstado();
 }
 
 // Explica por que a tela foi compartilhada sem som e o que escolher da próxima vez
@@ -251,6 +247,7 @@ function pararTela() {
   if (!telaStream) return;
   telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
   telaStream = null;
+  encerrarEnvioTela();
   if (meuReels) {
     meuReels = false;
     if (socket && socket.connected) socket.emit('reels-parar');
@@ -357,10 +354,8 @@ $('#bt-reels-comecar').onclick = async () => {
   meuReels = true;
   telaStream = s;
   const video = telaStream.getVideoTracks()[0];
-  if (video) {
-    video.contentHint = 'motion';
-    video.addEventListener('ended', pararTela);
-  }
+  if (video) video.addEventListener('ended', pararTela);
+  iniciarEnvioTela(true);
   telaStream.getTracks().forEach((t) => enviarParaTodos(t, telaStream));
   enviarEstado();
   atualizarPainel();
@@ -375,6 +370,7 @@ function encerrarReelsLocal() {
   if (telaStream) {
     telaStream.getTracks().forEach((t) => { pararDeEnviar(t); t.stop(); });
     telaStream = null;
+    encerrarEnvioTela();
     enviarEstado();
   }
 }
@@ -389,17 +385,7 @@ function criarPar(id) {
   pc.onicecandidate = ({ candidate }) => {
     if (candidate) socket.emit('sinal', { para: id, dados: { candidate } });
   };
-  pc.onnegotiationneeded = async () => {
-    try {
-      par.fazendoOferta = true;
-      await pc.setLocalDescription();
-      socket.emit('sinal', { para: id, dados: { description: pc.localDescription } });
-    } catch (e) {
-      console.error(e);
-    } finally {
-      par.fazendoOferta = false;
-    }
-  };
+  pc.onnegotiationneeded = () => negociar(par);
   pc.ontrack = ({ track, streams }) => {
     const s = streams[0] || new MediaStream([track]);
     par.streams.set(s.id, s);
@@ -425,8 +411,21 @@ function criarPar(id) {
   return par;
 }
 
+async function negociar(par) {
+  try {
+    par.fazendoOferta = true;
+    await par.pc.setLocalDescription();
+    socket.emit('sinal', { para: par.id, dados: { description: par.pc.localDescription } });
+  } catch (e) {
+    console.error(e);
+  } finally {
+    par.fazendoOferta = false;
+  }
+}
+
 async function receberSinal({ de, dados }) {
   if (!canalVoz) return;
+  if (dados && dados.tela) return receberRecadoTela(de, dados.tela); // qualidade da transmissão (tela.js)
   const par = pares.get(de) || criarPar(de);
   const { pc } = par;
   try {
@@ -453,7 +452,10 @@ async function receberSinal({ de, dados }) {
 }
 
 function enviarTrack(par, track, stream) {
-  par.envios.set(track, par.pc.addTrack(track, stream));
+  if (par.envios.has(track)) return; // já está indo para este amigo
+  const sender = par.pc.addTrack(track, stream);
+  par.envios.set(track, sender);
+  if (stream === telaStream && track.kind === 'video') prepararEnvioTela(par, sender);
 }
 function enviarParaTodos(track, stream) {
   for (const par of pares.values()) enviarTrack(par, track, stream);
@@ -462,6 +464,7 @@ function pararDeEnviar(track) {
   for (const par of pares.values()) {
     const sender = par.envios.get(track);
     if (sender) {
+      if (par.tela && par.tela.sender === sender) par.tela = null;
       try { par.pc.removeTrack(sender); } catch { /* conexão já fechada */ }
       par.envios.delete(track);
     }
@@ -531,6 +534,7 @@ function novoTile(tipo) {
       aplicarVolumeTela(d);
     };
     d.append(vol);
+    montarControlesTela(d); // qualidade e tela cheia (tela.js)
   } else {
     d.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
@@ -995,12 +999,11 @@ async function preencherDispositivos() {
 
 $('#bt-config').onclick = async () => {
   await preencherDispositivos();
-  $('#sel-qualidade').value = guardar.get('qualidade-tela') || '1080-30';
+  preencherConfigTela();
   $('#chk-ptt').checked = pttLigado();
   $('#bt-tecla-ptt').textContent = nomeTecla(teclaPtt());
   $('#dlg-config').showModal();
 };
-$('#sel-qualidade').onchange = (e) => guardar.set('qualidade-tela', e.target.value);
 $('#chk-ptt').onchange = (e) => {
   guardar.set('ptt', e.target.checked ? 'sim' : 'nao');
   aplicarMic();

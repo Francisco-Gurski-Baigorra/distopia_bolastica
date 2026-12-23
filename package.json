@@ -1,6 +1,6 @@
 {
   "name": "distopia-bolastica",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "private": true,
   "description": "Distopia Bolastica: um Discord só seu e dos seus amigos, com voz, câmera, tela, música e jogos.",
   "main": "server.js",

@@ -1005,3 +1005,32 @@ button.link:hover { color: #ff9cc8; }
 .bt-vol-tile:hover { background: var(--rosa); color: #2a0b1a; }
 .bt-vol-tile[hidden] { display: none; }
 .dica-login { margin: 0; text-align: center; font-size: 12px; color: var(--texto-fraco); }
+
+/* ---------- Qualidade da transmissão de tela ---------- */
+.acoes-tela { position: absolute; top: 10px; right: 10px; z-index: 3; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); }
+.acoes-tela button, .info-tela { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 34px; border-radius: 12px; border: 2px solid var(--borda); background: #000c; color: #fff; font-size: 13px; font-weight: 700; opacity: .85; transition: opacity .15s, background .15s, border-color .15s; }
+.acoes-tela button { padding: 0 10px; flex: none; }
+.acoes-tela .ic { width: 17px; height: 17px; flex: none; }
+.tile:hover .acoes-tela button { opacity: 1; }
+.acoes-tela button:hover, .acoes-tela button:focus-visible { background: var(--rosa); border-color: var(--rosa); color: #2a0b1a; opacity: 1; }
+.info-tela { padding: 0 10px; border-color: transparent; background: #000c; min-width: 0; }
+.info-tela[hidden] { display: none; }
+.info-tela span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info-tela.fraca { color: var(--mostarda); }
+.painel-qualidade { position: fixed; z-index: 40; width: min(340px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--fundo-2); color: var(--texto); border: 1px solid var(--borda); border-radius: 18px; padding: 14px; box-shadow: var(--sombra); display: grid; gap: 10px; animation: surgir .18s ease-out; text-align: left; }
+.painel-qualidade[hidden] { display: none; }
+.painel-qualidade-titulo { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.painel-qualidade .sub { font-size: 12.5px; }
+.lista-modos-tela { display: grid; gap: 6px; }
+.lista-modos-tela:empty { display: none; }
+.modo-tela { display: flex; align-items: flex-start; gap: 10px; text-align: left; background: var(--fundo-1); color: var(--texto); border: 2px solid var(--borda); border-radius: 14px; padding: 9px 11px; transition: border-color .15s, background .15s; }
+.modo-tela:hover { border-color: var(--rosa); }
+.modo-tela.ativo { border-color: var(--rosa); background: #ff6fae22; }
+.modo-tela .ic { width: 20px; height: 20px; flex: none; margin-top: 1px; color: var(--rosa); }
+.modo-tela span { display: grid; gap: 1px; min-width: 0; }
+.modo-tela b { font-size: 14px; }
+.modo-tela small { font-size: 12px; line-height: 1.35; color: var(--texto-fraco); }
+#rotulo-medidas-tela { display: grid; gap: 4px; font-size: 13px; font-weight: 700; }
+#rotulo-medidas-tela[hidden] { display: none; }
+.painel-qualidade-numeros { margin: 0; font-size: 12px; line-height: 1.4; color: var(--texto-fraco); border-top: 1px solid var(--borda); padding-top: 8px; }
+.dica-config { display: block; margin-top: 4px; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: normal; line-height: 1.35; color: var(--texto-fraco); }

@@ -222,6 +222,15 @@
 <!-- Visualizador de imagens -->
 <div id="visualizador" class="visualizador" hidden><img id="visualizador-img" alt=""></div>
 
+<!-- Qualidade da transmissão de tela (abre pelo botão em cima do vídeo) -->
+<div id="painel-qualidade" class="painel-qualidade" role="dialog" aria-label="Qualidade da transmissão" hidden>
+  <b class="painel-qualidade-titulo"><svg class="ic"><use href="/icones.svg#i-gauge"/></svg> Qualidade da transmissão</b>
+  <p id="painel-qualidade-sub" class="sub"></p>
+  <div id="lista-modos-tela" class="lista-modos-tela"></div>
+  <label id="rotulo-medidas-tela">Tamanho <select id="sel-qualidade-ao-vivo"></select></label>
+  <p id="painel-qualidade-numeros" class="painel-qualidade-numeros"></p>
+</div>
+
 <!-- ================= JANELAS ================= -->
 <dialog id="dlg-config">
   <form method="dialog" class="cartao cartao-largo">
@@ -231,12 +240,21 @@
         <h3>Áudio e vídeo</h3>
         <label>Microfone <select id="sel-mic"></select></label>
         <label>Câmera <select id="sel-cam"></select></label>
-        <label>Qualidade da transmissão de tela
-          <select id="sel-qualidade">
-            <option value="720-30">720p · 30 quadros</option>
-            <option value="1080-30">1080p · 30 quadros</option>
-            <option value="1080-60">1080p · 60 quadros (internet boa)</option>
+        <label>Quando eu transmitir a tela, priorizar
+          <select id="sel-modo-tela">
+            <option value="auto">Automático (recomendado)</option>
+            <option value="nitidez">Nitidez (textos, sites, trabalhos)</option>
+            <option value="fluidez">Fluidez (jogos e vídeos)</option>
           </select>
+        </label>
+        <label>Tamanho da minha transmissão
+          <select id="sel-qualidade">
+            <option value="720-30">720p · 30 quadros (computador fraco)</option>
+            <option value="1080-30">1080p · 30 quadros (recomendado)</option>
+            <option value="1080-60">1080p · 60 quadros (jogos, internet boa)</option>
+            <option value="1440-30">1440p · 30 quadros (monitor 2K ou 4K)</option>
+          </select>
+          <small class="dica-config">Vale para a tela que você transmite. Para melhorar a tela de um amigo, use o botão Qualidade em cima do vídeo dele.</small>
         </label>
         <label class="linha"><input type="checkbox" id="chk-ptt"> Aperte para falar</label>
         <div class="linha-ptt">Tecla: <button type="button" id="bt-tecla-ptt" class="secundario mini">V</button><small>(só funciona com esta aba aberta na frente)</small></div>
@@ -360,6 +378,7 @@
 <script src="sons.js"></script>
 <script src="app.js"></script>
 <script src="voz.js"></script>
+<script src="tela.js"></script>
 <script src="musica.js"></script>
 <script src="jogos/jogos.js"></script>
 <script src="jogos/pistas.js"></script>

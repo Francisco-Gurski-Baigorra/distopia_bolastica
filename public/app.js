@@ -144,10 +144,11 @@ async function sairDaConta(avisarServidor = true) {
   mostrarTelaLogin('entrar');
 }
 
+let versaoPagina = null; // a versão desta página (o servidor avisa ao conectar)
 function conectar(token) {
   modoLogin('conectando');
   if (socket) { socket.removeAllListeners(); socket.disconnect(); }
-  socket = io({ auth: { token } });
+  socket = io({ auth: { token, recarrega: true } });
   if (window.registrarJogos) registrarJogos(socket);
 
   socket.on('connect_error', (err) => {
@@ -172,6 +173,14 @@ function conectar(token) {
   });
 
   socket.on('inicio', (d) => {
+    // o servidor foi atualizado enquanto esta página estava aberta: carrega a versão nova
+    if (versaoPagina && d.versao && d.versao !== versaoPagina) {
+      try { sessionStorage.setItem('atualizou', 'sim'); } catch { /* ok */ }
+      socket.disconnect();
+      location.reload();
+      return;
+    }
+    versaoPagina = d.versao;
     info = d;
     eu = d.eu;
     iceServers = d.iceServers;
@@ -193,6 +202,9 @@ function conectar(token) {
     atualizarTitulo();
     if (conectadoAntes && window.reconectarVoz) reconectarVoz();
     conectadoAntes = true;
+    let atualizou = null;
+    try { atualizou = sessionStorage.getItem('atualizou'); sessionStorage.removeItem('atualizou'); } catch { /* ok */ }
+    if (atualizou) aviso({ texto: 'O Distopia foi atualizado. Se você estava numa call, é só entrar na sala de novo.', icone: 'rocket', dur: 9000 });
   });
 
   socket.on('usuarios', (lista) => {
@@ -858,6 +870,7 @@ document.addEventListener('keydown', (e) => {
   $('#painel-figs').hidden = true;
   $('#painel-soundboard').hidden = true;
   $('#painel-volumes').hidden = true;
+  fecharPainelQualidade();
   $('#cartao-usuario').hidden = true;
   $('#visualizador').hidden = true;
 });

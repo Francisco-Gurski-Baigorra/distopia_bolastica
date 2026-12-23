@@ -41,6 +41,17 @@ const SONS_SOUNDBOARD = ['buzina', 'badumtss', 'fracasso', 'plateia', 'pum', 'gr
 // Aviso que aparece no canto da tela: texto + nome do ícone
 const av = (texto, icone) => ({ texto, icone });
 
+// Versão das páginas: muda quando os arquivos mudam. Quem ficou com o Distopia aberto durante uma
+// atualização recarrega sozinho (a qualidade da tela, por exemplo, depende do navegador de quem transmite).
+const VERSAO_PAGINA = (() => {
+  const h = crypto.createHash('sha1');
+  const publica = path.join(PASTA, 'public');
+  for (const pasta of [publica, path.join(publica, 'jogos')]) {
+    for (const arq of fs.readdirSync(pasta).sort()) if (/\.(js|css|html|svg)$/.test(arq)) h.update(arq).update(fs.readFileSync(path.join(pasta, arq)));
+  }
+  return h.digest('hex').slice(0, 12);
+})();
+
 // ---------- Dados antigos (versões que guardavam tudo em "dados", dentro do programa) ----------
 // Se existir uma pasta "dados" dentro do programa, ela é copiada para a pasta nova.
 // Antes de copiar, o que já estava na pasta nova vai para uma cópia de segurança.
@@ -378,7 +389,10 @@ io.on('connection', (socket) => {
     avatares,
     figurinhas: listaFigurinhas(),
     iceServers,
+    versao: VERSAO_PAGINA,
   });
+  // página de uma versão antiga, que ainda não sabe se recarregar sozinha
+  if (!(socket.handshake.auth || {}).recarrega) socket.emit('aviso', { ...av('O Distopia foi atualizado! Aperte F5 para carregar a versão nova.', 'rocket'), dur: 60000 });
   enviarUsuarios();
 
   const acharCanal = (canal) => historico[canal] && canaisTexto.some((c) => c.id === canal);

@@ -74,7 +74,13 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 ### Voz, câmera e tela
 - Clique numa **sala de voz** para entrar. Os botões ficam embaixo, à esquerda: **microfone**, **ensurdecer** (não ouvir ninguém), **câmera**, **compartilhar tela**, **Modo Reels**, **jogos** e **sair**.
 - **Apertar para falar:** nas Configurações, ligue "Apertar para falar" e escolha a tecla (padrão: V).
-- **Qualidade da tela:** 720p, 1080p ou 1080p a 60 quadros (Configurações).
+- **Qualidade da tela:** clique em **Qualidade**, no canto de cima da tela transmitida. Quem transmite **e quem assiste** podem mudar, e vale na hora, para todo mundo:
+  - **Automático** (o normal): usa nitidez para textos e sites, e muda sozinho para fluidez quando aparece um jogo ou vídeo;
+  - **Nitidez:** para textos, sites, planilhas e trabalhos. A tela vai sempre em tamanho cheio. Se a internet apertar, ela fica menos lisa, mas as letras continuam legíveis;
+  - **Fluidez:** para jogos e vídeos. O movimento fica liso, e o tamanho sobe até 1080p ou desce conforme a internet aguenta.
+
+  O **tamanho** (720p, 1080p, 1080p a 60 quadros ou 1440p) é escolhido por quem transmite, no mesmo botão ou nas Configurações. Quem assiste vê o tamanho que está chegando (ex.: "1080p"). Se aparecer um aviso amarelo, ele diz o que está segurando a qualidade: a internet ou o computador de quem transmite.
+- Enquanto você transmite a tela, a sua **câmera vai menor (360p)**, para sobrar internet para a tela. Quando a transmissão acaba, ela volta ao normal.
 - **Som da tela:** compartilhe uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema"). Se começar sem som, o Distopia avisa.
 - **Volume de cada pessoa (só para você):** algum amigo está estourando o som? Abaixe o volume dele **só para você**; os outros continuam ouvindo normal. Tem 3 jeitos:
   - o botão **Volume da galera** (o de controles deslizantes, no painel da voz, ao lado do botão de sons): mostra todo mundo da sala, cada um com a sua barrinha;
@@ -87,7 +93,7 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 - **Soundboard:** botão de sons no painel da voz: buzina, badum-tss, risada, grilo, sirene e outros, para todo mundo da sala ouvir.
 - **Sons de pum** quando alguém entra ou sai da sala (dá para desligar nas Configurações).
 - **Caiu a internet?** O Distopia reconecta sozinho e te coloca de volta na sala.
-- **Clique duas vezes** num vídeo para ver em tela cheia. A borda mostra quem está falando.
+- **Tela cheia:** clique no botão das setinhas no canto da tela transmitida, ou **clique duas vezes** em qualquer vídeo. A borda mostra quem está falando.
 
 ### Bot de música
 Na esquerda, com você numa sala de voz: cole um link do YouTube e clique em **+**. A música toca para todo mundo da sala ao mesmo tempo. Qualquer um pode pausar, pular ou tirar da fila. O **volume vale só para você**. Alguns vídeos (principalmente clipes oficiais de gravadora) não deixam tocar fora do YouTube; esses são pulados sozinhos.
@@ -171,6 +177,7 @@ Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá
 1. Feche as janelas pretas.
 2. Pode apagar a pasta antiga do programa inteira, se quiser, e descompactar a nova no lugar. **Não se perde nada.**
 3. Abra o `1-iniciar.bat` (na primeira vez depois de atualizar ele instala o que for preciso sozinho).
+4. Quem estava com o Distopia aberto no navegador recarrega sozinho quando o servidor volta. (Na atualização para a versão 3.3, ainda é preciso apertar **F5** uma vez: aparece um aviso.)
 
 **Vindo de uma versão antiga?** Na primeira vez, se existir uma pasta `dados` dentro da pasta do programa, ela é copiada sozinha para o lugar novo (e renomeada para `dados-antigos-ja-copiados`).
 
@@ -181,6 +188,7 @@ Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá
 ## Dicas e limites
 
 - **Quantas pessoas?** O vídeo vai direto de um amigo para o outro. Funciona muito bem para **até 5 ou 6 pessoas** com câmera ligada ao mesmo tempo. Só voz aguenta mais gente.
+- **Tela transmitida ruim?** Veja se todo mundo já apertou **F5** depois da última atualização: a qualidade depende do navegador de **quem transmite**. Se continuar, abra **Qualidade** na tela e veja a linha de baixo (tamanho, formato e velocidade): ela mostra o que está acontecendo. Cada amigo assistindo recebe uma cópia, então com muita gente a internet de quem transmite precisa ser melhor.
 - **Jogos em tela cheia:** se a tela compartilhada ficar preta, coloque o jogo em modo **"janela sem bordas"** ou compartilhe a tela inteira.
 - **Eco no som da tela:** ao compartilhar a tela inteira com áudio do sistema, seus amigos podem ouvir a própria voz de volta. Use fone.
 - **Celular:** dá para entrar, conversar, falar e ver as telas, mas a maioria dos celulares não deixa compartilhar a tela pelo navegador.
