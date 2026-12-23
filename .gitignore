@@ -6,3 +6,6 @@ Thumbs.db
 desktop.ini
 .DS_Store
 dados-antigos-ja-copiados*/
+
+# A chave do link fixo é secreta
+chave-do-link*

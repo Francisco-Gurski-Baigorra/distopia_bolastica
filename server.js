@@ -8,23 +8,13 @@ const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
-const os = require('os');
 const { Server } = require('socket.io');
+const linkDosAmigos = require('./link-dos-amigos');
 
 const PASTA = __dirname;
 const ARQ_CONFIG = path.join(PASTA, 'configuracao.json');
 
-// Os dados (contas, mensagens, figurinhas, fotos e horas) ficam FORA da pasta do programa,
-// na pasta do usuário do computador. Assim dá para apagar a pasta do programa e colocar
-// uma versão nova sem perder nada.
-function pastaDosDados() {
-  if (process.env.DISTOPIA_DADOS) return path.resolve(process.env.DISTOPIA_DADOS);
-  const casa = os.homedir();
-  if (process.platform === 'win32') return path.join(process.env.APPDATA || path.join(casa, 'AppData', 'Roaming'), 'Distopia Bolastica');
-  if (process.platform === 'darwin') return path.join(casa, 'Library', 'Application Support', 'Distopia Bolastica');
-  return path.join(process.env.XDG_DATA_HOME || path.join(casa, '.local', 'share'), 'distopia-bolastica');
-}
-const PASTA_DADOS = pastaDosDados();
+const PASTA_DADOS = require('./pasta-dos-dados')();
 const PASTA_DADOS_ANTIGA = path.join(PASTA, 'dados');
 const ARQ_CONFIG_COPIA = path.join(PASTA_DADOS, 'configuracao-copia.json');
 const ARQ_MSGS = path.join(PASTA_DADOS, 'mensagens.json');
@@ -289,6 +279,9 @@ function historicoAtual() {
 // ---------- Servidor web ----------
 const app = express();
 app.disable('x-powered-by');
+// A janela do link (2-abrir-para-amigos) usa esta resposta para conferir se o link chega mesmo neste servidor
+const CODIGO_SERVIDOR = 'distopia-bolastica ' + crypto.randomBytes(12).toString('hex');
+app.get('/api/oi', (req, res) => res.set('cache-control', 'no-store').type('text').send(CODIGO_SERVIDOR));
 app.use(express.static(path.join(PASTA, 'public')));
 app.use('/avatares', express.static(PASTA_AVATARES, { maxAge: '365d' }));
 app.use('/figurinhas', express.static(PASTA_FIGURINHAS, { maxAge: '365d' }));
@@ -759,9 +752,10 @@ servidor.listen(cfg.porta, () => {
   console.log(`  Abra no seu navegador:  http://localhost:${cfg.porta}`);
   console.log(`  Seus dados (contas, mensagens, figurinhas, fotos e horas) ficam em:`);
   console.log(`     ${PASTA_DADOS}`);
-  console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos"');
-  console.log('  (ou o "2b-link-com-nome", que cria https://distopia-bolastica.loca.lt).');
+  console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos".');
+  console.log('  O link aparece lá e aqui também, assim que estiver funcionando.');
   console.log(`  Contas criadas: ${contas.total()}. Cadastro de contas novas: ${contas.cadastro() ? 'aberto' : 'fechado'}.`);
   console.log('  Digite "ajuda" aqui para ver os comandos do dono (trocar senha de alguém, fechar o cadastro...).');
   console.log('');
+  linkDosAmigos.acompanhar((link) => console.log(linkDosAmigos.desenhar(link)));
 });

@@ -10,16 +10,5 @@ node server.js &
 SERVIDOR=$!
 trap 'kill $SERVIDOR 2>/dev/null' EXIT INT TERM
 sleep 1
-if [ "$1" = "nome" ]; then
-  node abrir-com-nome.js
-elif command -v cloudflared >/dev/null 2>&1; then
-  echo ""
-  echo "Mande para seus amigos o endereco .trycloudflare.com que aparecer abaixo:"
-  cloudflared tunnel --url http://localhost:3000
-else
-  echo ""
-  echo "Para seus amigos entrarem, instale o cloudflared (Mac: brew install cloudflared)"
-  echo "e rode este arquivo de novo, ou rode:  sh iniciar-mac-linux.sh nome"
-  echo "Por enquanto, abra http://localhost:3000"
-  wait $SERVIDOR
-fi
+# Cria o link para os amigos e so mostra quando ele estiver funcionando
+node abrir-para-amigos.js "$1"

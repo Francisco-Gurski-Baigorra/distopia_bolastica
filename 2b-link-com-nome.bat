@@ -6,17 +6,13 @@ chcp 65001 >nul 2>nul
 
 node -v >nul 2>nul
 if errorlevel 1 (
-  echo.
-  echo  Nao encontrei o Node.js neste computador. Instale em https://nodejs.org
-  echo.
+  echo  Nao encontrei o Node.js. Abra primeiro o arquivo 1-iniciar.
   pause
   exit /b
 )
 
 echo.
-echo  Este arquivo cria um link com o nome do servidor:
-echo     https://distopia-bolastica.loca.lt
-echo  Deixe a janela "1-iniciar" aberta tambem.
-echo  Se o link com nome der problema, use o 2-abrir-para-amigos (mais estavel).
-node abrir-com-nome.js
+echo  Este arquivo cria o link com nome:  https://distopia-bolastica.loca.lt
+echo  Para o link de sempre, use o 2-abrir-para-amigos.
+node abrir-para-amigos.js nome
 pause

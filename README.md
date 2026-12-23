@@ -15,18 +15,21 @@ O programa roda no **seu computador**. Seus amigos não instalam nada: eles só 
 
 **Toda vez que forem jogar:**
 1. Dê dois cliques em **`1-iniciar.bat`**. Uma janela preta abre (deixe ela aberta) e o Distopia Bolastica aparece no navegador.
-2. Escolha **um** jeito de abrir para os amigos:
-   - **`2-abrir-para-amigos.bat`** (o mais estável). Aparece um endereço parecido com `https://palavras-aleatorias.trycloudflare.com`. O nome muda toda vez.
-   - **`2b-link-com-nome.bat`** (link com o nome do servidor). Aparece **`https://distopia-bolastica.loca.lt`**. Na primeira vez que cada amigo abre, o site loca.lt mostra uma página pedindo uma **"Tunnel Password"**: é só ele digitar o número que aparece na janela preta (é o endereço de internet da sua casa). Depois disso, a página não aparece de novo por uns dias. Esse serviço é gratuito e às vezes fica fora do ar: se der problema, use o `2-abrir-para-amigos.bat`.
+2. Dê dois cliques em **`2-abrir-para-amigos.bat`** e espere aparecer **"PRONTO! Mande este link para os seus amigos"** (leva alguns segundos). O link só é mostrado quando já está funcionando, e aparece também na janela do `1-iniciar`.
+   - **O link é sempre o mesmo** (termina em `.srv.us`), então seus amigos podem salvar nos favoritos. Ele sai do arquivo `chave-do-link`, que fica na sua pasta de dados: não apague nem mande esse arquivo para ninguém.
+   - Uns minutos depois pode aparecer um link **extra**, da Cloudflare (`https://palavras-aleatorias.trycloudflare.com`). Ele responde mais rápido, o que ajuda no Bola Kart, mas muda toda vez.
+   - Se o serviço do link fixo estiver fora do ar, a janela mostra sozinha outro link que funcione. Se ele terminar em `.loca.lt`, antes de entrar cada amigo vê uma página em inglês com um número no topo: é só copiar esse número no campo e clicar em **Continue**.
 3. **Mande o link para seus amigos.** Na primeira vez, cada um clica em **Criar conta**. Pronto!
 4. (Recomendado) Quando todo mundo já tiver conta, digite **`fechar-cadastro`** na janela preta do `1-iniciar` e aperte Enter. Assim, um estranho que pegar o link não consegue criar conta. Veja em "Contas" mais abaixo.
 
 > Enquanto as janelas pretas estiverem abertas, o servidor fica no ar. Fechou, acabou.
 
-**Mac/Linux:** rode `sh iniciar-mac-linux.sh` (precisa do Node.js e do `cloudflared`; no Mac: `brew install cloudflared`). Para o link com nome: `sh iniciar-mac-linux.sh nome`.
+**Prefere um link com o nome do servidor?** Use o `2b-link-com-nome.bat` no lugar do `2-abrir-para-amigos.bat`. Aparece **`https://distopia-bolastica.loca.lt`**, com aquela página em inglês do loca.lt antes de entrar. Esse serviço é gratuito e às vezes fica fora do ar.
 
-### Quer um link com nome que nunca muda (ex.: distopiabolastica.com.br)?
-Os links grátis acima mudam ou dependem de serviços de terceiros. Para ter um endereço fixo e seu:
+**Mac/Linux:** rode `sh iniciar-mac-linux.sh` (precisa do Node.js; o link extra da Cloudflare precisa também do `cloudflared`: no Mac, `brew install cloudflared`). Para o link com nome: `sh iniciar-mac-linux.sh nome`.
+
+### Quer um endereço só seu (ex.: distopiabolastica.com.br)?
+Os links grátis acima dependem de serviços de terceiros. Para ter um endereço seu de verdade:
 1. Compre um domínio (um `.com.br` custa uns R$ 40 por ano no registro.br).
 2. Crie uma conta grátis na Cloudflare e coloque o domínio nela.
 3. No painel da Cloudflare, vá em **Zero Trust > Networks > Tunnels**, crie um túnel, siga o passo a passo para instalar no seu PC e aponte o endereço (ex.: `distopiabolastica.com.br`) para `http://localhost:3000`.
@@ -218,6 +221,7 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 - Contas, mensagens, imagens, fotos de perfil e horas ficam só no seu computador, na pasta de dados.
 - O `configuracao.json` pode ter os dados do seu TURN: **não mande esse arquivo para ninguém** (ele também não vai para o GitHub).
 - Voz, câmera e tela vão criptografadas, direto entre vocês (padrão WebRTC). Nada é gravado.
+- O link dos amigos passa por um serviço gratuito de terceiros (srv.us, Cloudflare ou loca.lt), que em teoria consegue ver as mensagens e a senha digitada na hora de entrar. Por isso, use no Distopia uma senha que você **não usa em nenhum outro lugar**.
 - No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas.
 
 ---
