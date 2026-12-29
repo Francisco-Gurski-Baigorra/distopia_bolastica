@@ -10,6 +10,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const linkDosAmigos = require('./link-dos-amigos');
+const ponte = require('./ponte')();
 
 const PASTA = __dirname;
 const ARQ_CONFIG = path.join(PASTA, 'configuracao.json');
@@ -258,6 +259,15 @@ const iceServers = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
 ];
 if (cfg.turn) iceServers.push(cfg.turn);
+// Quando a internet de dois amigos não deixa um falar direto com o outro, a voz passa pela ponte (ponte.js).
+// Cada um chega nela pelo mesmo endereço que usou para abrir o Distopia.
+let linkFixo = null; // o link .srv.us, enquanto a janela do link estiver com ele funcionando
+function servidoresDeVoz(socket) {
+  const urls = ponte.caminho(socket.handshake.headers.host, linkFixo, cfg.porta);
+  if (!urls) return iceServers;
+  socket.data.acessoPonte ??= ponte.acesso(socket.data.contaId);
+  return [...iceServers, { urls, ...socket.data.acessoPonte }];
+}
 
 // ---------- Histórico de mensagens ----------
 let historico = {};
@@ -291,6 +301,7 @@ const contas = require('./contas')({ pastaDados: PASTA_DADOS, lerJson, salvarJso
 app.use('/api/contas', contas.rotas);
 
 const servidor = http.createServer(app);
+ponte.dividirPorta(servidor); // o site e a ponte de voz atendem na mesma porta
 const io = new Server(servidor, { maxHttpBufferSize: 4e6 });
 
 // ---------- Contas ----------
@@ -381,7 +392,7 @@ io.on('connection', (socket) => {
     historico: historicoAtual(),
     avatares,
     figurinhas: listaFigurinhas(),
-    iceServers,
+    iceServers: servidoresDeVoz(socket),
     versao: VERSAO_PAGINA,
   });
   // página de uma versão antiga, que ainda não sabe se recarregar sozinha
@@ -757,5 +768,8 @@ servidor.listen(cfg.porta, () => {
   console.log(`  Contas criadas: ${contas.total()}. Cadastro de contas novas: ${contas.cadastro() ? 'aberto' : 'fechado'}.`);
   console.log('  Digite "ajuda" aqui para ver os comandos do dono (trocar senha de alguém, fechar o cadastro...).');
   console.log('');
-  linkDosAmigos.acompanhar((link) => console.log(linkDosAmigos.desenhar(link)));
+  linkDosAmigos.acompanhar((link) => console.log(linkDosAmigos.desenhar(link)), (fixo) => {
+    linkFixo = fixo;
+    for (const s of io.sockets.sockets.values()) s.emit('servidores-voz', servidoresDeVoz(s));
+  });
 });

@@ -27,15 +27,18 @@ function janelaAberta(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } // o 0 só pergunta, não fecha nada
 }
 
-// Chama "aoMudar" com cada link novo que aparecer
-function acompanhar(aoMudar) {
-  let ultimo = '';
+// Chama "aoMudar" com cada link novo que aparecer, e "aoMudarFixo" quando o link .srv.us aparece ou some
+// (a ponte de voz passa por ele)
+function acompanhar(aoMudar, aoMudarFixo) {
+  let ultimo = '', fixo = null;
   const ver = () => {
-    let link;
-    try { link = JSON.parse(fs.readFileSync(ARQUIVO, 'utf8')); } catch { ultimo = ''; return; }
-    if (link.url === ultimo || Date.now() - link.quando > VALE_POR || !janelaAberta(link.pid)) return;
-    ultimo = link.url;
-    aoMudar(link);
+    let link = null;
+    try { link = JSON.parse(fs.readFileSync(ARQUIVO, 'utf8')); } catch { /* nenhum link aberto */ }
+    if (link && (Date.now() - link.quando > VALE_POR || !janelaAberta(link.pid))) link = null;
+    const agora = (link && link.fixo) || null;
+    if (agora !== fixo) { fixo = agora; aoMudarFixo(fixo); }
+    if (link && link.url !== ultimo) aoMudar(link);
+    ultimo = link ? link.url : '';
   };
   ver();
   setInterval(ver, 3000).unref();

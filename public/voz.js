@@ -2,7 +2,8 @@
 // Voz, câmera, tela, Modo Reels e soundboard. As conexões de áudio/vídeo vão direto
 // entre os navegadores (WebRTC); o servidor só repassa as mensagens de conexão.
 
-let micStream = null;
+let micStream = null; // o que vai para a call
+let micCru = null;    // o som direto do aparelho (o anti-ruído, quando ligado, fica entre os dois)
 let camStream = null;
 let telaStream = null;
 let mudo = false;
@@ -23,6 +24,10 @@ function registrarVoz(s) {
   s.on('pares', (ids) => ids.forEach((id) => criarPar(id)));
   s.on('par-saiu', (id) => fecharPar(id));
   s.on('sinal', receberSinal);
+  s.on('servidores-voz', (lista) => {
+    iceServers = lista;
+    for (const { pc } of pares.values()) { try { pc.setConfiguration({ ...pc.getConfiguration(), iceServers }); } catch { /* conexão já fechada */ } }
+  });
   s.on('reels', (r) => {
     if (r.canal !== canalVoz) return;
     reelsAtual = r;
@@ -55,10 +60,12 @@ function reconectarVoz() {
 }
 
 // ================= Restrições de mídia =================
-function restricoesMic() {
+// Com o nosso anti-ruído ligado, o simples do navegador sai de cena: os dois juntos comem a voz
+function restricoesMic(paraFiltro = false) {
   const id = guardar.get('mic');
-  return { deviceId: id ? { ideal: id } : undefined, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  return { deviceId: id ? { ideal: id } : undefined, echoCancellation: true, noiseSuppression: !paraFiltro, autoGainControl: true };
 }
+const abrirMic = async (paraFiltro) => (await navigator.mediaDevices.getUserMedia({ audio: restricoesMic(paraFiltro) })).getAudioTracks()[0];
 function restricoesCam() {
   const id = guardar.get('cam');
   return { deviceId: id ? { ideal: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
@@ -71,7 +78,87 @@ function micAtivo() {
   return !mudo && !surdo && (!pttLigado() || pttApertado);
 }
 function aplicarMic() {
-  micStream?.getAudioTracks().forEach((t) => (t.enabled = micAtivo()));
+  for (const t of [micCru, ...(micStream?.getAudioTracks() || [])]) if (t) t.enabled = micAtivo();
+}
+// Troca o som que vai para os amigos sem derrubar a conexão
+function trocarMic(novo) {
+  const velho = micStream.getAudioTracks()[0];
+  if (velho === novo) return;
+  novo.enabled = micAtivo();
+  for (const par of pares.values()) {
+    const sender = par.envios.get(velho);
+    if (!sender) continue;
+    par.envios.delete(velho);
+    par.envios.set(novo, sender);
+    sender.replaceTrack(novo).catch((e) => console.warn('Troca do microfone:', e.message));
+  }
+  micStream.removeTrack(velho);
+  micStream.addTrack(novo);
+  const a = analisadores.get(micStream.id); // a luz de "falando" passa a olhar o som novo
+  if (a) { try { a.src.disconnect(); } catch { /* ok */ } analisadores.delete(micStream.id); }
+  monitorarFala(eu, micStream);
+}
+
+// ================= Anti-ruído do microfone =================
+const querAntiRuido = () => AntiRuido.funciona && guardar.get('anti-ruido') === 'sim';
+let filtroMic = null;            // o filtro em uso (anti-ruido.js), ou null
+let ligandoFiltro = false;
+let filtroParouEm = -Infinity;
+let filaMic = Promise.resolve(); // uma troca de cada vez, mesmo apertando o botão várias vezes seguidas
+const naFilaMic = (f) => (filaMic = filaMic.then(f).catch((e) => console.warn('Microfone:', e)).then(atualizarPainel));
+
+function alternarAntiRuido() {
+  const ligar = !querAntiRuido();
+  guardar.set('anti-ruido', ligar ? 'sim' : 'nao');
+  Som.tocar(ligar ? 'pop' : 'clique');
+  atualizarPainel();
+  naFilaMic(aplicarAntiRuido);
+}
+// Deixa o microfone do jeito escolhido. Enquanto o filtro carrega (ou se ele falhar), os amigos continuam
+// ouvindo o microfone normal.
+async function aplicarAntiRuido() {
+  const antes = micCru;
+  if (!antes || querAntiRuido() === !!filtroMic) return;
+  if (!querAntiRuido()) return abrirDeNovo(null);
+  let filtro = null, erro = null;
+  ligandoFiltro = true;
+  atualizarPainel();
+  try { filtro = await AntiRuido.criar(() => { if (filtroMic === filtro) filtroParou(); }); } catch (e) { erro = e; }
+  ligandoFiltro = false;
+  if (micCru !== antes || !querAntiRuido()) return filtro?.desligar(); // saiu da call ou mudou de ideia
+  if (filtro) return abrirDeNovo(filtro);
+  if (erro.precisaDeClique) window.addEventListener('pointerdown', () => naFilaMic(aplicarAntiRuido), { once: true });
+  else desistirDoFiltro(erro);
+}
+// O Chrome reaproveita o microfone que já está aberto, com o anti-ruído simples dele junto. Para abrir do
+// outro jeito, precisa fechar antes: são uns 200 ms sem som.
+async function abrirDeNovo(filtro) {
+  const antes = micCru;
+  antes.stop();
+  let cru = await abrirMic(!!filtro).catch(() => null);
+  if (!cru && filtro) { filtro.desligar(); filtro = null; cru = await abrirMic().catch(() => null); }
+  if (micCru !== antes) { cru?.stop(); filtro?.desligar(); return; } // saiu da call enquanto abria
+  if (!cru) return aviso({ texto: 'Perdi o microfone. Veja se ele está ligado e escolha de novo nas configurações.', icone: 'mic-off', dur: 9000 });
+  if (filtroMic !== filtro) filtroMic?.desligar();
+  micCru = cru;
+  filtroMic = filtro;
+  filtro?.entrar(cru);
+  trocarMic(filtro ? filtro.track : cru);
+}
+// O filtro parou sozinho: volta na hora para o som normal e tenta ligar mais uma vez
+function filtroParou() {
+  filtroMic = null;
+  if (!micCru) return;
+  trocarMic(micCru);
+  const deNovo = performance.now() - filtroParouEm < 60000;
+  filtroParouEm = performance.now();
+  if (deNovo) { desistirDoFiltro(new Error('parou duas vezes')); naFilaMic(() => abrirDeNovo(null)); } else setTimeout(() => naFilaMic(aplicarAntiRuido), 1500);
+  atualizarPainel();
+}
+function desistirDoFiltro(e) {
+  console.warn('Anti-ruído:', e);
+  guardar.set('anti-ruido', 'nao');
+  aviso({ texto: 'Não consegui ligar o anti-ruído. Seu microfone continua funcionando normal.', icone: 'triangle-alert' });
 }
 
 async function entrarVoz(id) {
@@ -85,14 +172,15 @@ async function entrarVoz(id) {
   atualizarPainel();
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() });
+    micCru = micStream.getAudioTracks()[0];
     aplicarMic();
   } catch (e) {
-    micStream = null;
+    micStream = micCru = null;
     aviso({ texto: 'Não consegui usar o microfone, você vai entrar só ouvindo.', icone: 'mic-off' });
   }
   if (canalVoz !== id) { // trocou de sala enquanto esperava
     micStream?.getTracks().forEach((t) => t.stop());
-    micStream = null;
+    micStream = micCru = null;
     return;
   }
   Som.contexto();
@@ -102,6 +190,7 @@ async function entrarVoz(id) {
   if (window.sincronizarMusica) sincronizarMusica();
   tocarPum('entrada');
   if (micStream) monitorarFala(eu, micStream);
+  if (querAntiRuido()) naFilaMic(aplicarAntiRuido);
   atualizarPainel();
   desenharCanais();
   desenharVideos();
@@ -114,7 +203,9 @@ function sairVoz(avisarServidor = true) {
   if (avisarServidor) tocarPum('saida');
   for (const id of [...pares.keys()]) fecharPar(id);
   for (const s of [micStream, camStream, telaStream]) s?.getTracks().forEach((t) => t.stop());
-  micStream = camStream = telaStream = null;
+  micCru?.stop();
+  filtroMic?.desligar();
+  micStream = micCru = filtroMic = camStream = telaStream = null;
   encerrarEnvioTela();
   canalVoz = null;
   if (window.musicaSaiuDaSala) musicaSaiuDaSala();
@@ -268,6 +359,14 @@ function atualizarPainel() {
   trocarIcone(mic, micDesligado ? 'mic-off' : 'mic');
   mic.className = micDesligado ? 'desligado' : pttLigado() && pttApertado ? 'ligado' : '';
   mic.title = micDesligado ? 'Ligar microfone' : 'Desligar microfone';
+  const ruido = $('#bt-ruido');
+  ruido.hidden = !AntiRuido.funciona;
+  ruido.disabled = !micStream;
+  ruido.classList.toggle('ligado', querAntiRuido());
+  ruido.classList.toggle('carregando', ligandoFiltro);
+  ruido.setAttribute('aria-checked', querAntiRuido());
+  ruido.title = !micStream ? 'Você entrou sem microfone' : querAntiRuido() ? 'Desligar o anti-ruído' : 'Tirar do seu microfone o barulho de teclado, ventilador, cachorro...';
+  $('#ruido-texto').textContent = ligandoFiltro ? 'Ligando o anti-ruído...' : 'Anti-ruído';
   const bs = $('#bt-surdo');
   trocarIcone(bs, surdo ? 'headphone-off' : 'headphones');
   bs.className = surdo ? 'desligado' : '';
@@ -296,6 +395,7 @@ function atualizarPainel() {
 }
 
 $('#bt-mic').onclick = alternarMic;
+$('#bt-ruido').onclick = alternarAntiRuido;
 $('#bt-surdo').onclick = alternarSurdo;
 $('#bt-cam').onclick = alternarCam;
 $('#bt-tela').onclick = () => { if (meuReels) return aviso({ texto: 'Saia do Modo Reels antes de compartilhar a tela.', icone: 'smartphone' }); alternarTela(); };
@@ -378,7 +478,7 @@ function encerrarReelsLocal() {
 // ================= Conexões WebRTC (uma por amigo) =================
 function criarPar(id) {
   if (pares.has(id)) return pares.get(id);
-  const pc = new RTCPeerConnection({ iceServers });
+  const pc = new RTCPeerConnection({ iceServers, bundlePolicy: 'max-bundle' });
   const par = { id, pc, polite: eu < id, fazendoOferta: false, ignorarOferta: false, envios: new Map(), streams: new Map() };
   pares.set(id, par);
 
@@ -396,12 +496,20 @@ function criarPar(id) {
     track.onunmute = desenharVideos;
     desenharVideos();
   };
+  vigiarVoz(par);
   pc.onconnectionstatechange = () => {
-    if (pc.connectionState === 'failed') {
-      pc.restartIce();
-      const u = usuarios.find((x) => x.id === id);
-      aviso({ texto: `Não consegui conectar direto com ${u ? u.nome : 'um amigo'}. Veja "TURN" no LEIA-ME.`, icone: 'triangle-alert' });
+    clearTimeout(par.esperandoVoltar);
+    if (pc.connectionState === 'connected') {
+      clearTimeout(par.vigia);
+      par.vigia = null;
+      const gelo = pc.getReceivers()[0]?.transport?.iceTransport;
+      if (gelo) gelo.onselectedcandidatepairchange = () => setTimeout(verCaminho, 300, par); // trocou de caminho
+      return verCaminho(par);
     }
+    if (!par.vigia && pc.connectionState !== 'closed') vigiarVoz(par);
+    // caiu no meio da call: se não voltar logo, procura outro caminho (o navegador sozinho levaria uns 30 segundos)
+    if (pc.connectionState === 'disconnected') par.esperandoVoltar = setTimeout(() => pc.connectionState === 'disconnected' && pc.restartIce(), 2500);
+    if (pc.connectionState === 'failed') pc.restartIce();
   };
 
   if (micStream) micStream.getTracks().forEach((t) => enviarTrack(par, t, micStream));
@@ -409,6 +517,33 @@ function criarPar(id) {
   if (camStream) camStream.getTracks().forEach((t) => enviarTrack(par, t, camStream));
   if (telaStream) telaStream.getTracks().forEach((t) => enviarTrack(par, t, telaStream));
   return par;
+}
+
+// Enquanto a voz com um amigo não ligar, avisa de vez em quando e diz o que fazer (as tentativas continuam sozinhas)
+function vigiarVoz(par, esperar = 18000) {
+  par.vigia = setTimeout(() => {
+    const nome = usuarios.find((x) => x.id === par.id)?.nome || 'um amigo';
+    const pelaPonte = iceServers.some((s) => [].concat(s.urls).some((u) => u.includes('.srv.us')));
+    aviso({ texto: `Não consegui conectar a voz com ${nome}. ${pelaPonte ? 'Vou continuar tentando.' : 'Abram os dois o Distopia pelo link que termina em .srv.us.'}`, icone: 'triangle-alert', dur: 9000 });
+    vigiarVoz(par, 60000);
+  }, esperar);
+}
+
+// A conexão ficou direta ou está passando pela ponte do servidor? A ponte tem mais atraso e usa a internet
+// de quem abriu o servidor, então a câmera e a tela vão mais leves por ela.
+async function verCaminho(par) {
+  par.viuCaminhoEm = performance.now();
+  let st;
+  try { st = await par.pc.getStats(); } catch { return; }
+  let dupla = null;
+  for (const s of st.values()) if (s.type === 'transport' && s.selectedCandidatePairId) dupla = st.get(s.selectedCandidatePairId);
+  if (!dupla) for (const s of st.values()) if (s.type === 'candidate-pair' && s.selected) dupla = s; // Firefox
+  if (!dupla) return;
+  const pelaPonte = [dupla.localCandidateId, dupla.remoteCandidateId].some((id) => st.get(id)?.candidateType === 'relay');
+  if (pelaPonte === !!par.pelaPonte) return;
+  par.pelaPonte = pelaPonte;
+  if (par.tela) aplicarEnvioTela(par);
+  desenharVideos();
 }
 
 async function negociar(par) {
@@ -487,6 +622,8 @@ function trocarTrack(stream, velho, novo) {
 function fecharPar(id) {
   const par = pares.get(id);
   if (!par) return;
+  clearTimeout(par.esperandoVoltar);
+  clearTimeout(par.vigia);
   par.pc.close();
   pares.delete(id);
   for (const [sid, a] of analisadores) {
@@ -596,6 +733,11 @@ function atualizarTile(t, o) {
   if (o.surdo) rot.append(icone('headphone-off', 'vermelho'));
   else if (o.mudo) rot.append(icone('mic-off', 'vermelho'));
   rot.append(textoSpan(o.rotulo));
+  if (o.pelaPonte) {
+    const ic = icone('waypoints', 'pela-ponte');
+    ic.append(Object.assign(document.createElementNS('http://www.w3.org/2000/svg', 'title'), { textContent: 'A internet de vocês dois não deixa ligar direto, então a voz passa pela ponte do servidor (com um pouquinho de atraso).' }));
+    rot.append(ic);
+  }
   const bv = t.querySelector('.bt-vol-tile');
   if (bv) bv.hidden = !o.id || o.id === eu;
   const u = o.id && o.id !== eu ? usuarios.find((x) => x.id === o.id) : null;
@@ -639,7 +781,7 @@ function desenharVideos() {
       atualizarTile(obter(chave, () => novoTile('pessoa')), {
         id: u.id,
         nome: u.nome, rotulo: u.nome + (souEu ? ' (você)' : ''), stream: cam, mutar: true,
-        espelhar: souEu, mudo: souEu ? mudo || surdo : u.mudo, surdo: souEu ? surdo : u.surdo, ordem: 1,
+        espelhar: souEu, mudo: souEu ? mudo || surdo : u.mudo, surdo: souEu ? surdo : u.surdo, pelaPonte: !!par?.pelaPonte, ordem: 1,
       });
     }
 
@@ -1027,20 +1169,9 @@ $('#bt-tecla-ptt').onclick = () => {
   window.addEventListener('keydown', pegar, true);
 };
 
-$('#sel-mic').onchange = async (e) => {
+$('#sel-mic').onchange = (e) => {
   guardar.set('mic', e.target.value);
-  if (!micStream) return;
-  try {
-    const novo = (await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() })).getAudioTracks()[0];
-    novo.enabled = micAtivo();
-    const sid = micStream.id;
-    trocarTrack(micStream, micStream.getAudioTracks()[0], novo);
-    const a = analisadores.get(sid);
-    if (a) { try { a.src.disconnect(); } catch { /* ok */ } analisadores.delete(sid); }
-    monitorarFala(eu, micStream);
-  } catch (err) {
-    aviso({ texto: 'Não consegui trocar o microfone.', icone: 'mic-off' });
-  }
+  if (micCru) naFilaMic(() => micCru && abrirDeNovo(filtroMic));
 };
 
 $('#sel-cam').onchange = async (e) => {

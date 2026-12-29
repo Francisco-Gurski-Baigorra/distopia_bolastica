@@ -76,6 +76,7 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 
 ### Voz, câmera e tela
 - Clique numa **sala de voz** para entrar. Os botões ficam embaixo, à esquerda: **microfone**, **ensurdecer** (não ouvir ninguém), **câmera**, **compartilhar tela**, **Modo Reels**, **jogos** e **sair**.
+- **Anti-ruído:** a chave **Anti-ruído**, embaixo de "Voz conectada", tira do **seu** microfone o barulho de teclado, ventilador, cachorro e parecidos. Cada um liga o seu, e o navegador lembra da escolha. Na primeira vez ele baixa o filtro (uns 3,5 MB). Para cantar ou tocar um instrumento, deixe desligado: ele acha que música é barulho.
 - **Apertar para falar:** nas Configurações, ligue "Apertar para falar" e escolha a tecla (padrão: V).
 - **Qualidade da tela:** clique em **Qualidade**, no canto de cima da tela transmitida. Quem transmite **e quem assiste** podem mudar, e vale na hora, para todo mundo:
   - **Automático** (o normal): usa nitidez para textos e sites, e muda sozinho para fluidez quando aparece um jogo ou vídeo;
@@ -197,9 +198,14 @@ Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá
 - **Celular:** dá para entrar, conversar, falar e ver as telas, mas a maioria dos celulares não deixa compartilhar a tela pelo navegador.
 - **Seu PC precisa ficar ligado** enquanto vocês usam.
 
-### Algum amigo entra na sala, mas não vê nem ouve ninguém?
-Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a conexão direta. A solução é um servidor **TURN**, que repassa o vídeo:
-1. Crie uma conta grátis num serviço de TURN (por exemplo, o Open Relay da Metered: https://www.metered.ca/tools/openrelay/ ). Ele te dá um endereço, um usuário e uma senha.
+### Dois amigos não se ouvem, mas ouvem os outros?
+A voz vai direto de um computador para o outro, e algumas internets não deixam (é comum em 4G, em redes de faculdade e em alguns provedores). Quando isso acontece entre duas pessoas, o Distopia passa a voz, a câmera e a tela delas **pela ponte do servidor**, sozinho, em poucos segundos. Aparece um iconezinho de caminho ao lado do nome da pessoa. Não precisa configurar nada.
+- A ponte usa o link que termina em **`.srv.us`**: ela funciona enquanto o `2-abrir-para-amigos.bat` estiver aberto com esse link no ar.
+- Pela ponte, a voz tem um pouco de atraso (uns 0,2 segundo entre o dono do servidor e um amigo, uns 0,4 entre dois amigos) e passa pela internet de quem abriu o servidor. Por isso a câmera e a tela vão mais leves por ela.
+- Apareceu "Não consegui conectar a voz com Fulano" e não voltou? Confiram se os dois abriram o Distopia pelo link `.srv.us` e apertem **F5**.
+
+**Quer outro caminho reserva? (opcional)** Dá para usar também um servidor **TURN** de terceiros, que serve até sem o link `.srv.us`:
+1. Crie uma conta num serviço de TURN (por exemplo, o Open Relay da Metered: https://www.metered.ca/tools/openrelay/ ). Ele te dá um endereço, um usuário e uma senha.
 2. Coloque esses dados no `configuracao.json`, na parte `"turn"`:
    ```json
    "turn": {
@@ -220,7 +226,7 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 - Muitas senhas erradas seguidas bloqueiam novas tentativas por alguns minutos, e o mesmo endereço não consegue criar muitas contas seguidas.
 - Contas, mensagens, imagens, fotos de perfil e horas ficam só no seu computador, na pasta de dados.
 - O `configuracao.json` pode ter os dados do seu TURN: **não mande esse arquivo para ninguém** (ele também não vai para o GitHub).
-- Voz, câmera e tela vão criptografadas, direto entre vocês (padrão WebRTC). Nada é gravado.
+- Voz, câmera e tela vão criptografadas (padrão WebRTC), direto entre vocês ou pela ponte do servidor, que só repassa os pacotes sem abrir. Nada é gravado.
 - O link dos amigos passa por um serviço gratuito de terceiros (srv.us, Cloudflare ou loca.lt), que em teoria consegue ver as mensagens e a senha digitada na hora de entrar. Por isso, use no Distopia uma senha que você **não usa em nenhum outro lugar**.
 - No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas.
 
@@ -230,4 +236,5 @@ Algumas internets (geralmente 4G ou redes de faculdade e empresa) bloqueiam a co
 - Ícones: [Lucide](https://lucide.dev) (licença ISC, em `public/vendor/lucide-LICENSE.txt`) e ícones próprios.
 - 3D do Bola Kart: [three.js](https://threejs.org) (licença MIT).
 - Cartas do Truco: baralho espanhol de Germarquezm e Basquetteur, da Wikimedia Commons (licença CC BY-SA 3.0), com as moedas de ouro redesenhadas. Detalhes em `public/cartas/LICENCA.txt`.
+- Anti-ruído: [RNNoise](https://github.com/xiph/rnnoise), da Xiph.Org (licença BSD), na versão para navegador da Shiguredo (licença Apache 2.0). Detalhes em `public/vendor/rnnoise-LICENSE.txt`.
 - Músicas e efeitos sonoros: feitos pelo próprio Distopia, na hora, sem arquivos de áudio.

@@ -146,7 +146,7 @@ function ordenarFormatos(codecs) {
 // Chamado assim que a tela entra numa conexão (antes de negociar com o amigo)
 function prepararEnvioTela(par, sender) {
   par.tela = {
-    sender, nivel: null, desde: performance.now(), antes: null, limite: null, subirDepois: 0,
+    par, sender, nivel: null, desde: performance.now(), antes: null, limite: null, subirDepois: 0,
     bons: 0, fracos: 0, engasgos: 0, pesados: 0, parados: 0, trocando: 0, tentativas: 0, fila: Promise.resolve(),
   };
   preferirFormato(par);
@@ -198,7 +198,8 @@ const degrauAcima = (q) => niveisTela(q).filter((h) => h > q.nivel && h <= tetoT
 function alvoDoEnvio(q) {
   const { quadros } = medidasTela();
   const cheia = niveisTela(q)[0];
-  const tetoPorPessoa = Math.max(2500, 24000 / quantosAssistem()); // cada amigo é um envio a mais na sua internet
+  // cada amigo é um envio a mais na sua internet; pela ponte do servidor, vai mais leve para não atrasar a voz
+  const tetoPorPessoa = q.par.pelaPonte ? 2500 : Math.max(2500, 24000 / quantosAssistem());
   if (envioTela.modo === 'nitidez') return { escala: 1, quadros, kbps: Math.min(tetoPorPessoa, cheia > 1080 ? 8000 : 5000) };
   if (!q.nivel) {
     // começa em 720p (ou perto disso) e sobe se a internet deixar. Se já sabemos que ela é fraca, começa menor
@@ -563,10 +564,11 @@ function decidirModoTela(agora) {
 
 // ================= Câmera mais leve enquanto você transmite a tela =================
 // A câmera aparece pequena quando tem tela: vai em 360p e sobra internet para a tela.
+// (também vai leve quando a conexão passa pela ponte do servidor)
 function ajustarCamera(par) {
   const track = camStream && camStream.getVideoTracks()[0];
   const sender = track && par.envios.get(track);
-  const leve = envioTela.ativo;
+  const leve = envioTela.ativo || !!par.pelaPonte;
   if (par.camSender !== sender) { par.camSender = sender; par.camLeve = undefined; } // ligou a câmera agora
   if (!sender) return;
   if (par.camLeve === leve || (par.camLeve === undefined && !leve)) return;
@@ -616,6 +618,7 @@ async function rondaTela() {
   rondaOcupada = true;
   try {
     for (const par of [...pares.values()]) {
+      if (performance.now() - (par.viuCaminhoEm || 0) > 8000) await verCaminho(par);
       ajustarCamera(par);
       if (par.tela && envioTela.ativo) await olharEnvioTela(par);
     }

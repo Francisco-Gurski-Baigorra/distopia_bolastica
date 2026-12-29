@@ -118,10 +118,13 @@ function mostrar(titulo, tipo) {
   naTela = { tipo, titulo, url, avisos: [...avisos, 'Na primeira vez, cada um clica em "Criar conta" e escolhe usuário e senha.'] };
   console.log(desenhar(naTela));
   falar('Deixe esta janela e a do 1-iniciar abertas. Para encerrar, feche as duas.\n');
-  anotar(naTela); // a janela do 1-iniciar mostra também
+  avisarServidor();
 }
+// a janela do 1-iniciar mostra o link também, e usa o .srv.us como ponte de voz (ponte.js)
+const avisarServidor = () => anotar({ ...naTela, fixo: links.fixo ? links.fixo.url : null });
 function subiu(tipo, url, avisos = []) {
   links[tipo] = { url, avisos };
+  if (naTela && melhor()) avisarServidor();
   if (!naTela) return mostrar('PRONTO! Mande este link para os seus amigos:', tipo);
   if (links[naTela.tipo]?.url !== naTela.url) return mostrar('O link mudou. Mande este novo para os seus amigos:', tipo);
   if (naTela.tipo === 'nome') return mostrar('Um link melhor ficou pronto. De agora em diante, mande este:', tipo);
@@ -131,6 +134,7 @@ function subiu(tipo, url, avisos = []) {
 }
 function caiu(tipo) {
   links[tipo] = null;
+  if (naTela && melhor()) avisarServidor();
   if (naTela?.tipo !== tipo) return;
   if (melhor()) return mostrar('O link de antes caiu. Mande este para os seus amigos:', melhor());
   semLinkDesde = Date.now();
@@ -328,7 +332,7 @@ for (const sinal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
     while (!await marcaDoServidor()) await espera(2);
   }
   semLinkDesde = Date.now();
-  setInterval(() => (melhor() ? anotar(naTela) : null), 60 * SEG);
+  setInterval(() => (melhor() ? avisarServidor() : null), 60 * SEG);
   if (process.argv[2] === 'nome') {
     falar('Abrindo o link com nome. Ele aparece aqui assim que estiver funcionando...');
     for (;;) {
