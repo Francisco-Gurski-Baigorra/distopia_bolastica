@@ -294,16 +294,20 @@ MODULOS_JOGO.kart = (() => {
     }
     const faixaTopo = new THREE.Mesh(
       new THREE.BoxGeometry(L + 5, 2.2, 0.6),
-      new THREE.MeshBasicMaterial({ map: texturaCanvas(512, 64, (g, w, h) => {
+      new THREE.MeshBasicMaterial({ map: texturaCanvas(1024, 128, (g, w, h) => {
         g.fillStyle = tema.fundoPortico; g.fillRect(0, 0, w, h);
-        g.fillStyle = tema.textoPortico; g.font = '700 40px Fredoka, Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('BOLA KART · ' + pista.def.nome.toUpperCase(), w / 2, h / 2 + 2);
+        const texto = 'BOLA KART · ' + pista.def.nome.toUpperCase();
+        const letra = (tam) => (g.font = `700 ${tam}px Fredoka, Nunito, sans-serif`);
+        letra(80);
+        letra(Math.min(80, Math.floor((80 * (w - 64)) / g.measureText(texto).width))); // cabe inteiro
+        g.fillStyle = tema.textoPortico; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(texto, w / 2, h / 2 + 4);
       }) }),
     );
     faixaTopo.position.y = 8;
     portico.add(faixaTopo);
     portico.position.set(a0.x, 0, a0.z);
-    portico.rotation.y = Math.atan2(a0.nx, a0.nz);
+    portico.rotation.y = Math.atan2(-a0.nz, a0.nx); // atravessado na pista, um poste de cada lado
     grupoPista.add(portico);
 
     // turbos (setas laranja no chão)
