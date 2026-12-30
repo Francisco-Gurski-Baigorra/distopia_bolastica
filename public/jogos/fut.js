@@ -19,6 +19,7 @@ MODULOS_JOGO.bola = (() => {
   let golMostrado = 0;
   let confetes = [];
   let escala = 1, offX = 0, offY = 0, dpr = 1;
+  let giro = 0; // tela em pé: o campo gira (1 ou -1) para ficar grande, com o seu gol embaixo
   let observador = null;
   let ultimoSegundo = null;
 
@@ -60,7 +61,7 @@ MODULOS_JOGO.bola = (() => {
     e.pecas.forEach((p) => p.donoNome && imagemAvatar(p.donoNome));
     if (e.fase !== 'mirando') { arrastando = null; selecionada = null; }
     if (fasAntes !== 'mirando' && e.fase === 'mirando') { tipoLocal = {}; ultimoSegundo = null; }
-    if (!fasAntes) redimensionar();
+    if (!fasAntes || (giro && fasAntes !== e.fase)) redimensionar(); // (o campo em pé vira conforme o seu time)
     desenharBarra();
     desenharLobby();
     desenharAcoesPeca();
@@ -179,7 +180,7 @@ MODULOS_JOGO.bola = (() => {
       const aqui = e.meuTime === time;
       const bt = criarEl('button', 'bt-time ' + time);
       bt.type = 'button';
-      bt.append(icone(aqui ? 'check' : 'user-plus'), document.createTextNode(aqui ? ' Você está aqui' : ' Entrar no time ' + NOME[time]));
+      bt.append(icone(aqui ? 'check' : 'user-plus'), document.createTextNode(aqui ? ' Você está aqui' : soDedo ? ' Entrar' : ' Entrar no time ' + NOME[time]));
       bt.onclick = () => acaoJogo('time', { time });
       col.append(ul, bt);
       cols.append(col);
@@ -203,8 +204,8 @@ MODULOS_JOGO.bola = (() => {
     const regras = criarEl('ul', 'fut-regras');
     [['move', 'Arraste a partir dos seus bonecos para mirar. Quanto maior a seta, mais forte.'],
       ['eye-off', 'Todo mundo mira ao mesmo tempo, sem ver a mira do adversário.'],
-      ['zap', 'Super chute: clique no boneco e ative. Bem mais forte (3 por partida).'],
-      ['shield', 'Muralha: o boneco fica parado e vira uma parede nessa rodada (3 por partida). Atalho: botão direito.'],
+      ['zap', `Super chute: ${soDedo ? 'toque' : 'clique'} no boneco e ative. Bem mais forte (3 por partida).`],
+      ['shield', 'Muralha: o boneco fica parado e vira uma parede nessa rodada (3 por partida).' + (soDedo ? '' : ' Atalho: botão direito.')],
     ].forEach(([ic, t]) => {
       const li = criarEl('li');
       li.append(icone(ic), textoSpan(t));
@@ -248,12 +249,12 @@ MODULOS_JOGO.bola = (() => {
     if (acoesPeca.hidden || !selecionada) return;
     const pc = e.pecas.find((p) => p.id === selecionada);
     if (!pc) return;
-    const sx = (pc.x * escala + offX) / dpr;
-    const sy = (pc.y * escala + offY) / dpr;
+    const [sx, sy] = paraTela(pc.x, pc.y).map((v) => v / dpr);
     const raio = (e.campo.R_PECA * escala) / dpr;
-    const acima = sy - raio - 52 > 0;
+    const alto = acoesPeca.offsetHeight || 44;
+    const acima = sy - raio - alto - 10 > 0;
     acoesPeca.style.left = Math.max(4, Math.min(area.clientWidth - acoesPeca.offsetWidth - 4, sx - acoesPeca.offsetWidth / 2)) + 'px';
-    acoesPeca.style.top = (acima ? sy - raio - 50 : sy + raio + 26) + 'px';
+    acoesPeca.style.top = (acima ? sy - raio - alto - 8 : sy + raio + 26) + 'px';
   }
 
   function alternarSuper(peca) {
@@ -284,21 +285,36 @@ MODULOS_JOGO.bola = (() => {
     canvas.style.height = area.clientHeight + 'px';
     const L = e.campo.L + MARGEM_X * 2;
     const A = e.campo.A + MARGEM_Y * 2;
-    escala = Math.min(canvas.width / L, canvas.height / A);
-    offX = (canvas.width - e.campo.L * escala) / 2;
-    offY = (canvas.height - e.campo.A * escala) / 2;
+    giro = canvas.height > canvas.width * 1.05 ? (e.meuTime === 'azul' ? 1 : -1) : 0;
+    const [larg, alt] = giro ? [A, L] : [L, A];
+    escala = Math.min(canvas.width / larg, canvas.height / alt);
+    offX = (canvas.width - (giro ? e.campo.A : e.campo.L) * escala) / 2;
+    offY = (canvas.height - (giro ? e.campo.L : e.campo.A) * escala) / 2;
     posicionarAcoes();
   }
   function paraCampo(ev) {
     const r = canvas.getBoundingClientRect();
     const k = canvas.width / r.width;
-    return { x: ((ev.clientX - r.left) * k - offX) / escala, y: ((ev.clientY - r.top) * k - offY) / escala };
+    const px = ((ev.clientX - r.left) * k - offX) / escala, py = ((ev.clientY - r.top) * k - offY) / escala;
+    if (giro === 1) return { x: py, y: e.campo.A - px };
+    if (giro === -1) return { x: e.campo.L - py, y: px };
+    return { x: px, y: py };
   }
+  // ponto do campo -> ponto do canvas
+  function paraTela(x, y) {
+    if (giro === 1) return [offX + (e.campo.A - y) * escala, offY + x * escala];
+    if (giro === -1) return [offX + y * escala, offY + (e.campo.L - x) * escala];
+    return [offX + x * escala, offY + y * escala];
+  }
+  // com o campo girado, fotos, nomes e textos continuam de pé
+  function dePe(g, x, y) { if (giro) { g.translate(x, y); g.rotate((-giro * Math.PI) / 2); g.translate(-x, -y); } }
 
   // ---------- Mira ----------
   function minhaPecaEm(p) {
     if (!e || e.fase !== 'mirando' || anim) return null;
-    return e.pecas.find((pc) => pc.dono === eu && Math.hypot(pc.x - p.x, pc.y - p.y) < e.campo.R_PECA + 12);
+    const alcance = Math.max(e.campo.R_PECA + 12, soDedo ? (30 * dpr) / escala : 0); // dedo é mais grosso que o mouse
+    const perto = e.pecas.filter((pc) => pc.dono === eu).map((pc) => [Math.hypot(pc.x - p.x, pc.y - p.y), pc]).sort((a, b) => a[0] - b[0])[0];
+    return perto && perto[0] < alcance ? perto[1] : null;
   }
   function apertar(ev) {
     if (ev.button !== 0) return;
@@ -313,7 +329,9 @@ MODULOS_JOGO.bola = (() => {
       return;
     }
     canvas.setPointerCapture(ev.pointerId);
-    arrastando = { peca: pc.id, x0: pc.x, y0: pc.y, dx: 0, dy: 0, moveu: false };
+    const ini = paraCampo(ev);
+    // no dedo, conta a partir de onde encostou, e a força máxima fica sempre a uns 2 cm
+    arrastando = { peca: pc.id, x0: soDedo ? ini.x : pc.x, y0: soDedo ? ini.y : pc.y, alcance: soDedo ? Math.max(SETA_MAX, (105 * dpr) / escala) : SETA_MAX, dx: 0, dy: 0, moveu: false };
     selecionada = pc.id;
     acoesPeca.hidden = true;
   }
@@ -323,8 +341,8 @@ MODULOS_JOGO.bola = (() => {
       canvas.style.cursor = minhaPecaEm(p) ? 'grab' : 'default';
       return;
     }
-    let dx = (p.x - arrastando.x0) / SETA_MAX;
-    let dy = (p.y - arrastando.y0) / SETA_MAX;
+    let dx = (p.x - arrastando.x0) / arrastando.alcance;
+    let dy = (p.y - arrastando.y0) / arrastando.alcance;
     const t = Math.hypot(dx, dy);
     if (t > 0.12) arrastando.moveu = true;
     if (t > 1) { dx /= t; dy /= t; }
@@ -374,7 +392,9 @@ MODULOS_JOGO.bola = (() => {
     const g = ctx2d;
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
-    g.setTransform(escala, 0, 0, escala, offX, offY);
+    if (giro === 1) g.setTransform(0, escala, -escala, 0, offX + e.campo.A * escala, offY);
+    else if (giro === -1) g.setTransform(0, -escala, escala, 0, offX, offY + e.campo.L * escala);
+    else g.setTransform(escala, 0, 0, escala, offX, offY);
     desenharCampo(g);
 
     let bola = e.bola;
@@ -541,6 +561,7 @@ MODULOS_JOGO.bola = (() => {
     g.closePath(); g.fill();
     if (ehSuper) {
       g.shadowBlur = 0;
+      dePe(g, fx, fy);
       g.font = '700 16px Fredoka, Nunito, sans-serif';
       g.textAlign = 'center';
       g.lineWidth = 4;
@@ -556,6 +577,7 @@ MODULOS_JOGO.bola = (() => {
     const r = e.campo.R_PECA;
     const meu = p.dono === eu && e.fase === 'mirando' && !anim;
     g.save();
+    dePe(g, p.x, p.y);
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.beginPath(); g.ellipse(p.x + 4, p.y + 7, r, r * 0.8, 0, 0, Math.PI * 2); g.fill();
     if (meu) {
@@ -593,11 +615,11 @@ MODULOS_JOGO.bola = (() => {
       }
     }
     if (p.donoNome) {
-      g.font = '700 15px Nunito, sans-serif';
+      g.font = `700 ${Math.max(15, Math.round((10.5 * dpr) / escala))}px Nunito, sans-serif`; // em tela pequena o nome continua dando para ler
       g.textAlign = 'center';
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(0,0,0,0.7)';
-      const yy = p.y + r + (ehMuralha ? 30 : 18);
+      const yy = p.y + r + (ehMuralha ? 30 : 18) + Math.max(0, ((10.5 * dpr) / escala - 15) * 0.7);
       g.strokeText(p.donoNome, p.x, yy);
       g.fillStyle = '#fff';
       g.fillText(p.donoNome, p.x, yy);
@@ -607,6 +629,8 @@ MODULOS_JOGO.bola = (() => {
 
   function desenharBola(g, b) {
     const r = e.campo.R_BOLA;
+    g.save();
+    dePe(g, b.x, b.y);
     g.fillStyle = 'rgba(0,0,0,0.35)';
     g.beginPath(); g.ellipse(b.x + 3, b.y + 5, r, r * 0.8, 0, 0, Math.PI * 2); g.fill();
     const grad = g.createRadialGradient(b.x - 5, b.y - 5, 2, b.x, b.y, r);
@@ -620,6 +644,7 @@ MODULOS_JOGO.bola = (() => {
       const a = (k / 5) * Math.PI * 2;
       g.beginPath(); g.arc(b.x + Math.cos(a) * 10, b.y + Math.sin(a) * 10, 2.6, 0, Math.PI * 2); g.fill();
     }
+    g.restore();
   }
 
   function soltarConfete(time, b) {
@@ -633,7 +658,8 @@ MODULOS_JOGO.bola = (() => {
   function desenharConfetes(g) {
     confetes = confetes.filter((c) => c.vida-- > 0);
     for (const c of confetes) {
-      c.x += c.vx; c.y += c.vy; c.vy += 0.5; c.vx *= 0.98;
+      c.x += c.vx; c.y += c.vy; c.vx *= 0.98;
+      if (giro) c.vx += 0.5 * giro; else c.vy += 0.5; // cai para o lado de baixo da tela
       g.fillStyle = c.cor;
       g.fillRect(c.x, c.y, 7, 7);
     }
@@ -643,8 +669,9 @@ MODULOS_JOGO.bola = (() => {
     const { L, A } = e.campo;
     const s = 1 + Math.sin(Math.min(t / 300, 1) * Math.PI) * 0.25;
     g.save();
+    dePe(g, L / 2, A / 2);
     g.translate(L / 2, A / 2);
-    g.scale(s, s);
+    g.scale(s * (giro ? 0.8 : 1), s * (giro ? 0.8 : 1));
     g.font = '700 128px Fredoka, Impact, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -659,9 +686,15 @@ MODULOS_JOGO.bola = (() => {
   function desenharReplay(g, agora) {
     const { L, A } = e.campo;
     g.save();
-    g.fillStyle = 'rgba(0,0,0,0.55)';
-    g.fillRect(-MARGEM_X, -MARGEM_Y, L + MARGEM_X * 2, 34);
-    g.fillRect(-MARGEM_X, A + MARGEM_Y - 34, L + MARGEM_X * 2, 34);
+    if (giro) { // escrito no alto da tela, por cima do campo girado
+      g.setTransform(escala, 0, 0, escala, offX + (MARGEM_X - MARGEM_Y) * escala, offY - (MARGEM_X - MARGEM_Y) * escala);
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(-MARGEM_X, -MARGEM_Y, A + MARGEM_Y * 2, 40);
+    } else {
+      g.fillStyle = 'rgba(0,0,0,0.55)';
+      g.fillRect(-MARGEM_X, -MARGEM_Y, L + MARGEM_X * 2, 34);
+      g.fillRect(-MARGEM_X, A + MARGEM_Y - 34, L + MARGEM_X * 2, 34);
+    }
     g.font = '700 24px Fredoka, sans-serif';
     g.textAlign = 'left';
     g.textBaseline = 'middle';

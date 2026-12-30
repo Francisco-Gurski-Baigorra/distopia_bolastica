@@ -2,7 +2,7 @@
 
 Canais de texto, salas de voz, **câmera**, **compartilhamento de tela com som**, bot de música, soundboard e **4 jogos** para jogar na call, só para você e seus amigos. Cada um entra com o **seu usuário e a sua senha**.
 
-O programa roda no **seu computador**. Seus amigos não instalam nada: eles só abrem um link no navegador (Chrome, Edge ou Firefox).
+O programa roda no **seu computador**. Seus amigos não instalam nada: eles só abrem um link no navegador, no computador (Chrome, Edge ou Firefox) ou no celular (Chrome no Android, Safari no iPhone).
 
 ---
 
@@ -69,6 +69,7 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 - **Formatação:** `**negrito**`, `*itálico*`, `~~riscado~~`, `||spoiler||` (clique para ver), `` `código` `` e blocos de código com três crases. Links viram clicáveis.
 - **Menções:** escreva `@` e o nome (aparece uma lista para escolher). Quem foi mencionado vê a mensagem destacada e ouve um aviso. `@todos` chama todo mundo.
 - **Responder, editar e apagar:** passe o mouse na mensagem. Seta para cima na caixa vazia edita a sua última mensagem.
+- **Enter** envia e **Shift+Enter** pula uma linha.
 - **Imagens:** botão de imagem, **Ctrl+V** de um print, ou arraste o arquivo para o chat. Clique na imagem para ver grande.
 - **Figurinhas:** botão de figurinha ao lado da caixa de mensagem. Qualquer um pode adicionar (GIF continua animado) e todo mundo pode usar. Só quem adicionou consegue apagar.
 - **"Fulano está digitando..."** e **contador de não lidas** em cada canal (também aparece no título da aba).
@@ -98,6 +99,20 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 - **Sons de pum** quando alguém entra ou sai da sala (dá para desligar nas Configurações).
 - **Caiu a internet?** O Distopia reconecta sozinho e te coloca de volta na sala.
 - **Tela cheia:** clique no botão das setinhas no canto da tela transmitida, ou **clique duas vezes** em qualquer vídeo. A borda mostra quem está falando.
+- **Câmera nítida desde o começo:** ela entra pequena, mede a internet de cada amigo em 1 ou 2 segundos e já vai para o maior tamanho que cabe. Se a internet de alguém for fraca, a imagem dele diminui e sobra espaço para a voz.
+
+### No celular
+É o mesmo link. No celular o Distopia mostra **uma tela por vez**, como os aplicativos de conversa:
+- **Embaixo** ficam três abas: **Canais**, **Galera** (quem está online) e **Você** (foto, horas, configurações e conta).
+- **A call ocupa a tela inteira**, com os botões embaixo: microfone, câmera, chat, **três pontinhos** (jogos, música, sons, volumes, ensurdecer, anti-ruído, fone ou viva-voz) e sair. A setinha no canto de cima **encolhe a call** numa barra verde: você continua falando enquanto usa o chat.
+- O botão **voltar** do aparelho fecha o que está por cima e volta uma tela. Ele não derruba a call.
+- **Toque numa câmera ou tela transmitida** para ampliar. Com dois dedos dá para aproximar (bom para ler a tela de um amigo). Com o celular **deitado**, a tela transmitida ocupa tudo. O botão de girar, em cima, troca entre a câmera da frente e a de trás.
+- **Segure o dedo** numa mensagem (responder, copiar, editar, apagar), num canal (mudar o nome), numa pessoa da call (volume só para você) ou na sua figurinha (apagar).
+- **Deslize** uma mensagem para a esquerda para responder, ou o chat para a direita para voltar aos canais.
+- **Os 4 jogos funcionam no toque**, e ficam melhores com o celular deitado. No Bola Kart o carrinho acelera sozinho: arraste o dedo no lado esquerdo para virar, use **Derrapar** e **Freio** no lado direito e toque no quadradinho do item para usar.
+- **Gasta menos bateria e internet:** o celular só recebe o vídeo que está aparecendo. No chat, ou com o celular no bolso, as câmeras param e a voz continua.
+- **Abrir como um aplicativo:** aba **Você** > **Colocar o Distopia na tela inicial**. Aí ele abre sem a barra do navegador.
+- Os navegadores de celular não deixam **transmitir a tela do aparelho**. Para isso, use o computador.
 
 ### Bot de música
 Na esquerda, com você numa sala de voz: cole um link do YouTube e clique em **+**. A música toca para todo mundo da sala ao mesmo tempo. Qualquer um pode pausar, pular ou tirar da fila. O **volume vale só para você**. Alguns vídeos (principalmente clipes oficiais de gravadora) não deixam tocar fora do YouTube; esses são pulados sozinhos.
@@ -157,11 +172,12 @@ Baralho espanhol de 40 cartas e as regras do truco gaúcho. Entre no **Time Bras
 
 ## Personalizar
 
-- **Logo:** troque o arquivo `public/logo.png` por outra imagem quadrada com o mesmo nome.
+- **Logo:** troque o arquivo `public/logo.png` por outra imagem quadrada com o mesmo nome. (Se a antiga ainda aparecer, atualize a página mais uma vez.)
 - **Nome do servidor e canais:** no `configuracao.json`.
 - **Renomear sala ou canal:** passe o mouse sobre ela e clique no lápis. Qualquer pessoa do grupo pode renomear.
 - **Sons de entrar e sair:** coloque arquivos `entrada.mp3` e `saida.mp3` na pasta `public/sons`.
 - **Figurinhas fixas:** jogue imagens na pasta `public/figurinhas-fixas`.
+- **Mexeu no código da pasta `public`?** Feche e abra o `1-iniciar.bat`: a página é montada quando o servidor liga.
 
 ---
 
@@ -195,7 +211,7 @@ Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá
 - **Tela transmitida ruim?** Veja se todo mundo já apertou **F5** depois da última atualização: a qualidade depende do navegador de **quem transmite**. Se continuar, abra **Qualidade** na tela e veja a linha de baixo (tamanho, formato e velocidade): ela mostra o que está acontecendo. Cada amigo assistindo recebe uma cópia, então com muita gente a internet de quem transmite precisa ser melhor.
 - **Jogos em tela cheia:** se a tela compartilhada ficar preta, coloque o jogo em modo **"janela sem bordas"** ou compartilhe a tela inteira.
 - **Eco no som da tela:** ao compartilhar a tela inteira com áudio do sistema, seus amigos podem ouvir a própria voz de volta. Use fone.
-- **Celular:** dá para entrar, conversar, falar e ver as telas, mas a maioria dos celulares não deixa compartilhar a tela pelo navegador.
+- **Celular:** só não dá para transmitir a tela do aparelho (os navegadores não deixam). O resto funciona: veja **No celular**, mais acima.
 - **Seu PC precisa ficar ligado** enquanto vocês usam.
 
 ### Dois amigos não se ouvem, mas ouvem os outros?
@@ -237,4 +253,5 @@ A voz vai direto de um computador para o outro, e algumas internets não deixam 
 - 3D do Bola Kart: [three.js](https://threejs.org) (licença MIT).
 - Cartas do Truco: baralho espanhol de Germarquezm e Basquetteur, da Wikimedia Commons (licença CC BY-SA 3.0), com as moedas de ouro redesenhadas. Detalhes em `public/cartas/LICENCA.txt`.
 - Anti-ruído: [RNNoise](https://github.com/xiph/rnnoise), da Xiph.Org (licença BSD), na versão para navegador da Shiguredo (licença Apache 2.0). Detalhes em `public/vendor/rnnoise-LICENSE.txt`.
+- Letras: Fredoka e Nunito (licença SIL Open Font License 1.1). Detalhes em `public/fontes/LICENCA.txt`.
 - Músicas e efeitos sonoros: feitos pelo próprio Distopia, na hora, sem arquivos de áudio.

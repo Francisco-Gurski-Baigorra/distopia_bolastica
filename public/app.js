@@ -148,7 +148,7 @@ let versaoPagina = null; // a versão desta página (o servidor avisa ao conecta
 function conectar(token) {
   modoLogin('conectando');
   if (socket) { socket.removeAllListeners(); socket.disconnect(); }
-  socket = io({ auth: { token, recarrega: true } });
+  socket = io({ auth: { token, recarrega: true, celular: soDedo } });
   if (window.registrarJogos) registrarJogos(socket);
 
   socket.on('connect_error', (err) => {
@@ -191,6 +191,7 @@ function conectar(token) {
     figurinhas = d.figurinhas || [];
     desenharFigurinhas();
     preencherAvatar($('#eu-avatar'), nome);
+    window.Cel?.fotoMudou();
     for (const k of Object.keys(historico)) delete historico[k];
     Object.assign(historico, d.historico);
     $('#erro-login').textContent = '';
@@ -244,6 +245,7 @@ function conectar(token) {
   socket.on('avatares', (a) => {
     avatares = a || {};
     preencherAvatar($('#eu-avatar'), meuNome);
+    window.Cel?.fotoMudou();
     if ($('#dlg-perfil').open) preencherAvatar($('#perfil-preview'), meuNome);
     abrirTexto(canalTexto, true);
     desenharMembros();
@@ -278,7 +280,8 @@ function desenharCanais() {
     li.append(icone('hash', 'ic-canal'), textoSpan(c.nome, 'nome'));
     if (naoLidas[c.id]) li.append(textoSpan(String(naoLidas[c.id]), 'contador'));
     li.append(botaoLapis(c));
-    li.onclick = () => abrirTexto(c.id);
+    li.dataset.canal = c.id;
+    li.onclick = () => { abrirTexto(c.id); window.Cel?.ir('chat'); };
     lt.append(li);
   }
   const lv = $('#lista-voz');
@@ -289,7 +292,8 @@ function desenharCanais() {
     titulo.className = 'canal' + (c.id === canalVoz ? ' ativo' : '');
     titulo.append(icone('volume-2', 'ic-canal'), textoSpan(c.nome, 'nome'), botaoLapis(c));
     titulo.title = 'Entrar na sala de voz';
-    titulo.onclick = () => window.entrarVoz && entrarVoz(c.id);
+    titulo.dataset.canal = c.id;
+    titulo.onclick = () => { if (canalVoz === c.id) window.Cel?.ir('call'); else if (window.entrarVoz) entrarVoz(c.id); };
     const ul = document.createElement('ul');
     ul.className = 'na-sala';
     for (const u of usuarios.filter((x) => x.voz === c.id)) {
@@ -311,6 +315,7 @@ function iconesEstado(u) {
   if (u.surdo) s.append(icone('headphone-off', 'vermelho'));
   else if (u.mudo) s.append(icone('mic-off', 'vermelho'));
   if (u.camId) s.append(icone('video'));
+  if (u.celular) s.append(icone('smartphone', 'no-celular'));
   if (u.telaId) s.append(textoSpan('AO VIVO', 'ao-vivo'));
   const mv = window.marcaVolume ? marcaVolume(u) : null;
   if (mv) s.append(mv);
@@ -321,7 +326,10 @@ function desenharMembros() {
   const emCall = usuarios.filter((u) => u.voz);
   $('#bloco-call').hidden = !emCall.length;
   $('#qtd-call').textContent = emCall.length;
-  $('#qtd-online').textContent = usuarios.length;
+  // No celular cada pessoa aparece uma vez só: quem está em call já está no bloco de cima
+  const soltos = window.Cel?.ativo ? usuarios.filter((u) => !u.voz) : usuarios;
+  $('#bloco-online').hidden = !soltos.length;
+  $('#qtd-online').textContent = soltos.length;
   const preencher = (ul, lista, mostrarSala) => {
     ul.replaceChildren();
     for (const u of [...lista].sort((a, b) => a.nome.localeCompare(b.nome))) {
@@ -344,7 +352,7 @@ function desenharMembros() {
     }
   };
   preencher($('#lista-call'), emCall, true);
-  preencher($('#lista-membros'), usuarios, false);
+  preencher($('#lista-membros'), soltos, false);
 }
 
 function atualizarStatusEu() {
@@ -357,8 +365,9 @@ function atualizarStatusEu() {
 // ================= Chat =================
 function abrirTexto(id, manterRolagem = false) {
   if (!info || !id) return;
+  const mesmo = canalTexto === id;
   canalTexto = id;
-  naoLidas[id] = 0;
+  if (!window.Cel?.ativo || lendoChat() || !mesmo) naoLidas[id] = 0;
   $('#chat-nome').textContent = info.canaisTexto.find((c) => c.id === id).nome;
   const box = $('#mensagens');
   const rolagem = box.scrollTop;
@@ -386,7 +395,7 @@ function receberMensagem(canal, m) {
     box.append(elMensagem(m, arr[arr.length - 2]));
     if (perto || minha) box.scrollTop = box.scrollHeight;
     if (chatRecolhido && canalVoz) { naoLidasRecolhido++; aplicarRecolher(); }
-    if (document.hidden && !minha) naoLidas[canal] = (naoLidas[canal] || 0) + 1;
+    if (!lendoChat() && !minha) { naoLidas[canal] = (naoLidas[canal] || 0) + 1; if (window.Cel?.ativo) desenharCanais(); }
   } else if (!minha) {
     naoLidas[canal] = (naoLidas[canal] || 0) + 1;
     desenharCanais();
@@ -395,12 +404,15 @@ function receberMensagem(canal, m) {
     if (mencao) {
       Som.tocar('mencao');
       notificar(m, canal);
-    } else if (guardar.get('som-msg') !== 'nao' && (document.hidden || canal !== canalTexto)) {
+    } else if (guardar.get('som-msg') !== 'nao' && (!lendoChat() || canal !== canalTexto)) {
       Som.tocar('mensagem');
     }
   }
   atualizarTitulo();
 }
+
+// o chat está mesmo na frente da pessoa? (no celular ele pode estar atrás da call ou da lista de canais)
+const lendoChat = () => (window.Cel ? Cel.lendo() : !document.hidden);
 
 function mencionaMe(texto) {
   if (!texto) return false;
@@ -670,8 +682,16 @@ function escolherSugestao() {
   inp.selectionStart = inp.selectionEnd = (antes + ins).length;
   esconderSugestoes();
 }
+// a caixa cresce com o texto (navegadores antigos não fazem isso sozinhos)
+if (!CSS.supports('field-sizing', 'content')) {
+  const inp = $('#in-msg');
+  const ajustar = () => { inp.style.height = 'auto'; inp.style.height = inp.scrollHeight + 'px'; };
+  inp.addEventListener('input', ajustar);
+  $('#form-msg').addEventListener('submit', () => setTimeout(ajustar, 0));
+}
 function esconderSugestoes() { caixaSugestoes.hidden = true; sugestoes = []; sugestaoIdx = 0; }
 $('#in-msg').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#form-msg').requestSubmit(); return; }
   if (caixaSugestoes.hidden) {
     if (e.key === 'Escape' && respondendo) cancelarResposta();
     if (e.key === 'ArrowUp' && !$('#in-msg').value) {
@@ -763,9 +783,10 @@ function atualizarTitulo() {
   const total = Object.values(naoLidas).reduce((a, b) => a + b, 0);
   const nome = info ? info.nome : 'Distopia Bolastica';
   document.title = total ? `(${total}) ${nome}` : nome;
+  window.Cel?.contarNaoLidas(total);
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && canalTexto) {
+  if (canalTexto && lendoChat()) {
     naoLidas[canalTexto] = 0;
     desenharCanais();
     atualizarTitulo();
@@ -774,20 +795,31 @@ document.addEventListener('visibilitychange', () => {
 function notificar(m, canal) {
   if (guardar.get('notificar') !== 'sim' || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
   const c = info && info.canaisTexto.find((x) => x.id === canal);
+  const titulo = `${m.autor} mencionou você${c ? ' em #' + c.nome : ''}`;
+  const opcoes = { body: m.texto || '', icon: urlAvatar(m.autor) || '/logo.png' };
   try {
-    const n = new Notification(`${m.autor} mencionou você${c ? ' em #' + c.nome : ''}`, { body: m.texto || '', icon: urlAvatar(m.autor) || '/logo.png' });
-    n.onclick = () => { window.focus(); abrirTexto(canal); n.close(); };
-  } catch { /* sem notificação */ }
+    const n = new Notification(titulo, opcoes);
+    n.onclick = () => { window.focus(); abrirPelaNotificacao(canal); n.close(); };
+  } catch { // no celular o navegador só mostra por um "service worker" (avisos-sw.js)
+    navigator.serviceWorker?.register('/avisos-sw.js').then(() => navigator.serviceWorker.ready)
+      .then((r) => r.showNotification(titulo, { ...opcoes, tag: canal, data: canal })).catch(() => { /* sem notificação */ });
+  }
 }
+function abrirPelaNotificacao(canal) {
+  if (!info?.canaisTexto.some((x) => x.id === canal)) return;
+  abrirTexto(canal);
+  window.Cel?.ir('chat');
+}
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.abrirCanal) abrirPelaNotificacao(e.data.abrirCanal); });
 
 // ---------- Diminuir o chat durante a call ----------
 let chatRecolhido = guardar.get('chat-recolhido') === 'sim';
 let naoLidasRecolhido = 0;
 function aplicarRecolher() {
-  const ativo = chatRecolhido && !!canalVoz;
+  const ativo = chatRecolhido && !!canalVoz && !window.Cel?.ativo;
   $('.principal').classList.toggle('chat-recolhido', ativo);
   const bt = $('#bt-recolher');
-  bt.hidden = !canalVoz;
+  bt.hidden = !canalVoz || !!window.Cel?.ativo;
   if (!ativo) naoLidasRecolhido = 0;
   bt.replaceChildren();
   if (ativo) {
@@ -818,6 +850,7 @@ function desenharFigurinhas() {
   for (const f of [...figurinhas].reverse()) {
     const item = document.createElement('div');
     item.className = 'fig-item';
+    item.dataset.fig = f.id;
     item.title = f.autor ? 'Adicionada por ' + f.autor : 'Figurinha do servidor';
     const img = document.createElement('img');
     img.src = f.url;
@@ -841,7 +874,7 @@ function enviarFigurinha(id) {
   socket.emit('mensagem', { canal: canalTexto, figurinha: id, resposta: respondendo && respondendo.id });
   cancelarResposta();
   $('#painel-figs').hidden = true;
-  $('#in-msg').focus();
+  if (!window.Cel?.ativo) $('#in-msg').focus();
 }
 $('#bt-figurinhas').onclick = (e) => {
   e.stopPropagation();
@@ -931,9 +964,12 @@ function aviso(t) {
   const el = document.createElement('div');
   el.className = 'aviso';
   el.append(icone(dados.icone || 'info'), textoSpan(dados.texto));
+  if (dados.acao) { el.classList.add('tocavel'); el.onclick = (e) => { e.stopPropagation(); el.remove(); dados.acao(); }; }
   $('#avisos').append(el);
   while ($('#avisos').children.length > 5) $('#avisos').firstChild.remove();
-  const dur = dados.dur || (dados.texto.length > 80 ? 10000 : 5000);
+  const cel = window.Cel?.ativo; // tela pequena: menos avisos de uma vez, e eles saem antes da frente
+  while (cel && $('#avisos').children.length > 2) $('#avisos').firstChild.remove();
+  const dur = (dados.dur || (dados.texto.length > 80 ? 10000 : 5000)) * (cel && dados.texto.length < 60 ? 0.6 : 1);
   setTimeout(() => { el.classList.add('saindo'); setTimeout(() => el.remove(), 300); }, dur);
 }
 
@@ -1172,6 +1208,7 @@ $('#vol-efeitos').addEventListener('change', () => Som.tocar('pop'));
 
 // ---------- Fundo com manchas ----------
 (() => {
+  if (document.documentElement.classList.contains('cel')) return; // no celular ele só gastaria bateria
   const fundo = $('#fundo');
   const cores = ['#ff6fae', '#f6c344', '#a6d14b', '#8c6cff', '#ff8a3d'];
   for (let i = 0; i < 9; i++) {

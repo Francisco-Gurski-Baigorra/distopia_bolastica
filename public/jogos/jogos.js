@@ -51,6 +51,7 @@ function mostrarAreaJogo() {
   $('#bt-jogo-voltar').hidden = !ativo || !jogoEscondido;
   $('.principal').classList.toggle('com-jogo', ativo && !jogoEscondido);
   $('#bt-jogos').classList.toggle('ligado', ativo);
+  window.Cel?.mudouJogo(ativo && !jogoEscondido);
   atualizarBotaoTrilha();
 }
 
@@ -135,7 +136,7 @@ $('#vol-trilha').oninput = (e) => {
 // quadros são copiados para as fotinhas (assim a mesma câmera aparece em vários lugares
 // sem piscar quando o jogo redesenha a tela).
 const camNasFotos = () => guardar.get('cam-nas-fotos') !== 'nao';
-const camsJogo = new Map();   // nome (minúsculo) -> { id, nome, souEu, video }
+const camsJogo = new Map();   // nome (minúsculo) -> { id, nome, espelho, video }
 const telasCam = new Set();   // <canvas> dentro das fotos (elAvatarJogo)
 const fotosVivas = new Map(); // nome -> { canvas, versao } para quem desenha em canvas/3D
 const chaveCam = (nome) => String(nome || '').trim().toLowerCase();
@@ -164,7 +165,7 @@ function atualizarCamerasNosJogos() {
     }
     cam.id = c.id;
     cam.nome = c.nome;
-    cam.souEu = c.souEu;
+    cam.espelho = c.espelho;
     if (cam.video.srcObject !== c.stream) cam.video.srcObject = c.stream;
     if (cam.video.paused) cam.video.play().catch(() => {});
   }
@@ -230,7 +231,7 @@ function desenharQuadroCam(tela, cam, redondo) {
   g.save();
   g.clearRect(0, 0, w, w);
   if (redondo) { g.beginPath(); g.arc(w / 2, w / 2, w / 2, 0, Math.PI * 2); g.clip(); }
-  if (cam.souEu) { g.translate(w, 0); g.scale(-1, 1); }
+  if (cam.espelho) { g.translate(w, 0); g.scale(-1, 1); }
   g.drawImage(v, sx, sy, lado, lado, 0, 0, w, w);
   g.restore();
   return true;

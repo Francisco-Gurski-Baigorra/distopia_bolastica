@@ -111,6 +111,7 @@ MODULOS_JOGO.truco = (() => {
   function desenhar() {
     if (!raiz) return;
     raiz.classList.toggle('no-lobby', e.fase !== 'jogando');
+    mesa.dataset.n = e.assentos.length;
     desenharTopo();
     desenharMesa();
     desenharRodape();
@@ -169,7 +170,8 @@ MODULOS_JOGO.truco = (() => {
     const lista = [];
     for (let k = 0; k < n; k++) {
       const ang = Math.PI / 2 - (k * 2 * Math.PI) / n;
-      lista.push({ x: 50 + Math.cos(ang) * 41, y: 50 + Math.sin(ang) * 37, ang });
+      const [rx, ry] = window.Cel?.ativo ? [37, 36] : [41, 37];
+      lista.push({ x: 50 + Math.cos(ang) * rx, y: 50 + Math.sin(ang) * ry, ang });
     }
     return lista;
   }
@@ -293,7 +295,7 @@ MODULOS_JOGO.truco = (() => {
       if (acao === 'mazo') {
         if (Date.now() - confirmarMazo > 2500) {
           confirmarMazo = Date.now();
-          b.textContent = 'Clique de novo para ir ao mazo';
+          b.textContent = soDedo ? 'Toque de novo para ir ao mazo' : 'Clique de novo para ir ao mazo';
           return;
         }
       }

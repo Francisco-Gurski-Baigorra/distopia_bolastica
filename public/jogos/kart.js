@@ -31,8 +31,10 @@ MODULOS_JOGO.kart = (() => {
   const teclas = {};
   let ultimoEnvio = 0, ultimoT = 0, mensagem = { texto: '', ate: 0, classe: '' };
   let montado = false, motor = null, chule = null, ultimoSegundo = null, tremor = 0, ultimoRank = 0;
-  let texFaisca = null, itemDesenhado = '', mmCache = null;
+  let texFaisca = null, itemDesenhado = '', mmCache = null, fovBase = 68, aVista = true;
   const cacheBotsUrl = new Map();
+  const toque = soDedo; // celular e tablet: controles na tela (o kart acelera sozinho)
+  let eixo = null, controles = null, leve = 1, quadrosLentos = 0, ultimoHud = 0;
 
   // ---------- Montagem ----------
   function montar(el) {
@@ -50,7 +52,7 @@ MODULOS_JOGO.kart = (() => {
       </div>
       <div class="kart-item"><div class="kart-item-caixa"></div><small class="kart-item-nome"></small></div>
       <ol class="kart-rank"></ol>
-      <div class="kart-ajuda">W/↑ acelera · S/↓ freia · A D/← → vira · <b>Shift</b> derrapa (solte para ganhar turbo) · <b>Espaço</b> usa o item · R volta para a pista</div>`;
+      <div class="kart-ajuda">${toque ? 'Arraste o dedo no lado esquerdo para virar. Nas curvas, segure <b>Derrapar</b> e solte para ganhar turbo.' : `W/↑ acelera · S/↓ freia · A D/← → vira · <b>Shift</b> derrapa (solte para ganhar turbo) · <b>Espaço</b> usa o item · R volta para a pista`}</div>`;
     centro = criarEl('div', 'kart-centro');
     alerta = criarEl('div', 'kart-alerta');
     alerta.hidden = true;
@@ -62,6 +64,7 @@ MODULOS_JOGO.kart = (() => {
     painel.append(criarEl('div', 'kart-carregando', 'Carregando a pista...'));
     raiz.append(palco, tela, hud, centro, alerta, minimapa, painel);
     el.append(raiz);
+    if (toque) montarControles();
     window.addEventListener('keydown', teclaDown);
     window.addEventListener('keyup', teclaUp);
     window.addEventListener('blur', soltarTeclas);
@@ -77,6 +80,8 @@ MODULOS_JOGO.kart = (() => {
     window.removeEventListener('keyup', teclaUp);
     window.removeEventListener('blur', soltarTeclas);
     pararMotor();
+    modoCorrida(false);
+    controles = null;
     if (observador) observador.disconnect();
     if (renderer) { renderer.dispose(); if (renderer.forceContextLoss) renderer.forceContextLoss(); }
     renderer = null; remotos.clear(); perigos.clear(); projeteis.clear(); efeitos = []; meu = null; pista = null; pistaId = null; e = null; chule = null;
@@ -87,7 +92,7 @@ MODULOS_JOGO.kart = (() => {
     ArrowUp: 'cima', KeyW: 'cima', ArrowDown: 'baixo', KeyS: 'baixo', ArrowLeft: 'esq', KeyA: 'esq', ArrowRight: 'dir', KeyD: 'dir',
     Space: 'item', KeyE: 'item', KeyR: 'reset', ShiftLeft: 'drift', ShiftRight: 'drift', KeyK: 'drift',
   };
-  function jogoVisivel() { return !$('#area-jogo').hidden; }
+  function jogoVisivel() { return !$('#area-jogo').hidden && (!window.Cel?.ativo || Cel.tela() === 'call'); }
   function teclaDown(ev) {
     const t = ev.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
@@ -103,7 +108,65 @@ MODULOS_JOGO.kart = (() => {
     const acao = MAPA[ev.code];
     if (acao) teclas[acao] = false;
   }
-  function soltarTeclas() { for (const k in teclas) teclas[k] = false; }
+  function soltarTeclas() { for (const k in teclas) teclas[k] = false; eixo = null; }
+
+  // ---------- Controles na tela (celular) ----------
+  // Lado esquerdo: arraste para virar (quanto mais longe, mais vira). Lado direito: derrapar, item e freio.
+  function montarControles() {
+    controles = criarEl('div', 'kart-toque');
+    const volante = criarEl('div', 'kart-volante');
+    const bola = criarEl('i', 'kart-volante-bola');
+    volante.append(bola);
+    let dedo = null, x0 = 0;
+    const ALCANCE = 58;
+    const mexer = (ev) => {
+      const d = Math.max(-1, Math.min(1, (ev.clientX - x0) / ALCANCE));
+      eixo = Math.abs(d) < 0.12 ? 0 : -d; // para a esquerda é positivo, como nas teclas
+      bola.style.transform = `translate(${d * ALCANCE}px, 0)`;
+    };
+    volante.addEventListener('pointerdown', (ev) => {
+      if (dedo !== null) return;
+      dedo = ev.pointerId;
+      try { volante.setPointerCapture(dedo); } catch { /* ok */ }
+      const r = volante.getBoundingClientRect();
+      x0 = Math.max(r.left + ALCANCE + 24, Math.min(r.right - ALCANCE - 24, ev.clientX)); // o centro nasce embaixo do dedo
+      volante.style.setProperty('--x', x0 - r.left + 'px');
+      volante.style.setProperty('--y', Math.max(40, Math.min(r.height - 40, ev.clientY - r.top)) + 'px');
+      volante.classList.add('usando');
+      mexer(ev);
+    });
+    volante.addEventListener('pointermove', (ev) => { if (ev.pointerId === dedo) mexer(ev); });
+    const largar = (ev) => { if (ev.pointerId !== dedo) return; dedo = null; eixo = null; volante.classList.remove('usando'); bola.style.transform = ''; };
+    volante.addEventListener('pointerup', largar);
+    volante.addEventListener('pointercancel', largar);
+    const segurar = (classe, acao, ic, texto) => {
+      const b = botaoIcone(ic, '', 'kart-bt ' + classe, texto);
+      b.append(textoSpan(texto));
+      b.addEventListener('pointerdown', (ev) => { ev.preventDefault(); try { b.setPointerCapture(ev.pointerId); } catch { /* ok */ } teclas[acao] = true; b.classList.add('apertado'); });
+      for (const nome of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(nome, () => { teclas[acao] = false; b.classList.remove('apertado'); });
+      return b;
+    };
+    const voltar = botaoIcone('rotate-ccw', '', 'kart-bt voltar', 'Voltar para a pista');
+    voltar.addEventListener('click', () => { if (podeDirigir()) voltarParaPista(); });
+    controles.append(volante, segurar('drift', 'drift', 'wind', 'Derrapar'), segurar('freio', 'baixo', 'hand', 'Freio'), voltar);
+    controles.addEventListener('contextmenu', (ev) => ev.preventDefault());
+    raiz.append(controles);
+    // o quadradinho do item é o próprio botão
+    const item = hud.querySelector('.kart-item');
+    item.addEventListener('pointerdown', (ev) => { ev.preventDefault(); if (meu && meu.item && podeDirigir()) { usarItem(); navigator.vibrate?.(15); } });
+  }
+  let naCorrida = false;
+  function modoCorrida(ligar) {
+    if (naCorrida === ligar) return;
+    naCorrida = ligar;
+    window.Cel?.soJogo(ligar);
+  }
+  // celular fraco: se os quadros demoram, desenha com menos pontos em vez de travar
+  function medirPeso(dt) {
+    if (!toque || dt <= 0) return;
+    quadrosLentos = Math.max(0, quadrosLentos + (dt > 1 / 32 ? 1 : -0.5));
+    if (quadrosLentos > 45 && leve > 0.55) { quadrosLentos = 0; leve = Math.max(0.55, leve * 0.78); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * leve); redimensionar(); }
+  }
 
   // ---------- Cena 3D ----------
   function iniciarCena() {
@@ -144,6 +207,9 @@ MODULOS_JOGO.kart = (() => {
     const w = palco.clientWidth || 1, h = palco.clientHeight || 1;
     renderer.setSize(w, h);
     camera.aspect = w / h;
+    // tela em pé: abre mais a visão na vertical, senão a pista some dos lados
+    fovBase = w >= h ? 68 : Math.min(94, (2 * Math.atan(Math.tan(Math.PI / 5.6) / camera.aspect) * 180) / Math.PI);
+    camera.fov = fovBase;
     camera.updateProjectionMatrix();
   }
 
@@ -867,7 +933,7 @@ MODULOS_JOGO.kart = (() => {
     caixa.append(tab);
     const botoes = criarEl('div', 'kart-botoes');
     const denovo = botoes.appendChild(botaoIcone('rotate-ccw', 'Correr de novo', 'primario'));
-    denovo.onclick = () => acaoJogo('comecar');
+    denovo.onclick = () => { deitarParaCorrer(); acaoJogo('comecar'); };
     const lobby = botoes.appendChild(botaoIcone('settings-2', 'Trocar pista e pilotos', 'secundario'));
     lobby.onclick = () => acaoJogo('novo');
     caixa.append(botoes);
@@ -936,9 +1002,9 @@ MODULOS_JOGO.kart = (() => {
     }
     const botoes = criarEl('div', 'kart-botoes');
     const entrar = botaoIcone(e.souCorredor ? 'log-out' : 'user-plus', e.souCorredor ? 'Sair da corrida' : 'Entrar na corrida', e.souCorredor ? 'secundario' : 'primario');
-    entrar.onclick = () => acaoJogo(e.souCorredor ? 'sair' : 'entrar');
+    entrar.onclick = () => { acaoJogo(e.souCorredor ? 'sair' : 'entrar'); };
     const comecar = botaoIcone('flag', 'Começar corrida', 'primario');
-    comecar.onclick = () => acaoJogo('comecar');
+    comecar.onclick = () => { deitarParaCorrer(); acaoJogo('comecar'); };
     botoes.append(entrar, comecar);
     caixa.append(botoes);
     // itens
@@ -950,8 +1016,11 @@ MODULOS_JOGO.kart = (() => {
       itens.append(it);
     }
     caixa.append(criarEl('div', 'det-rotulo', 'Itens das caixas'), itens);
-    caixa.append(criarEl('p', 'kart-controles', 'W/↑ acelera · S/↓ freia e dá ré · A D/← → vira · Shift derrapa (solte para ganhar mini turbo) · Espaço usa o item · R volta para a pista'));
+    caixa.append(criarEl('p', 'kart-controles', toque ? 'O kart acelera sozinho. Arraste o dedo no lado esquerdo para virar; do lado direito ficam Derrapar, o item e o freio. Dá para jogar em pé ou deitado.' : 'W/↑ acelera · S/↓ freia e dá ré · A D/← → vira · Shift derrapa (solte para ganhar mini turbo) · Espaço usa o item · R volta para a pista'));
   }
+
+  // (a tela cheia e a rotação só são liberadas pelo navegador na hora do toque)
+  function deitarParaCorrer() { if (toque && (e.souCorredor || !e.corredores.length)) window.Cel?.soJogo(true, true); setTimeout(() => { if (!naCorrida) window.Cel?.soJogo(false); }, 3000); }
 
   function formatarTempo(ms) {
     const s = Math.max(0, ms) / 1000;
@@ -1029,14 +1098,14 @@ MODULOS_JOGO.kart = (() => {
   // ---------- Física do meu kart ----------
   function fisica(dt, agora) {
     const m = meu;
-    const dirigir = podeDirigir() && !m.terminou;
+    const dirigir = podeDirigir() && !m.terminou && (!toque || aVista); // foi para o chat: o kart para sozinho
     const rodando = agora < m.rodandoAte;
     const turbo = agora < m.turboAte;
     const lento = agora < m.lentoAte;
     const naPista = m.dist < pista.largura / 2 + 1.6;
     let max = turbo ? VEL_TURBO : naPista ? VEL_MAX : VEL_FORA;
     if (lento && !turbo) max *= 0.55;
-    const acel = dirigir && !rodando && teclas.cima;
+    const acel = dirigir && !rodando && (teclas.cima || (toque && !teclas.baixo));
     const freio = dirigir && !rodando && teclas.baixo;
     if (turbo && dirigir) m.v += 60 * dt;
     else if (acel) m.v += (m.v < 0 ? 40 : 26) * dt;
@@ -1045,7 +1114,7 @@ MODULOS_JOGO.kart = (() => {
     if (m.terminou) max = 12;
     if (m.v > max) m.v = Math.max(max, m.v - 55 * dt);
     if (m.v < -VEL_RE) m.v = -VEL_RE;
-    const virar = dirigir && !rodando ? (teclas.esq ? 1 : 0) - (teclas.dir ? 1 : 0) : 0;
+    const virar = dirigir && !rodando ? (eixo !== null ? eixo : (teclas.esq ? 1 : 0) - (teclas.dir ? 1 : 0)) : 0;
     if (rodando) {
       m.giro += 14 * dt;
       m.v *= 1 - 2.5 * dt;
@@ -1053,8 +1122,8 @@ MODULOS_JOGO.kart = (() => {
     } else {
       m.giro = 0;
       // derrapagem: segura Shift numa curva, solta para ganhar turbo
-      if (!m.drift && teclas.drift && virar && m.v > 15 && dirigir) {
-        m.drift = virar;
+      if (!m.drift && teclas.drift && Math.abs(virar) > 0.25 && m.v > 15 && dirigir) {
+        m.drift = Math.sign(virar);
         m.carga = 0;
       }
       if (m.drift && (!teclas.drift || m.v < 10 || !dirigir)) {
@@ -1070,7 +1139,7 @@ MODULOS_JOGO.kart = (() => {
       if (m.drift) {
         const forca = m.drift * (1 + 0.5 * virar * m.drift);
         m.a += forca * 2.0 * dt * fator;
-        m.carga += dt * (virar === m.drift ? 1.3 : 0.7);
+        m.carga += dt * (virar * m.drift > 0.5 ? 1.3 : 0.7);
       } else {
         m.a += virar * 2.1 * dt * fator;
       }
@@ -1204,6 +1273,9 @@ MODULOS_JOGO.kart = (() => {
     const dt = Math.min(0.05, (agora - ultimoT) / 1000);
     ultimoT = agora;
     const correndo = e.fase === 'contagem' || e.fase === 'corrida';
+    const estavaVendo = aVista;
+    aVista = jogoVisivel();
+    if (aVista && !estavaVendo && naCorrida) window.Cel?.soJogo(true); // voltou do chat no meio da corrida
 
     if (meu && correndo) fisica(dt, agora);
     if (meu) {
@@ -1295,10 +1367,14 @@ MODULOS_JOGO.kart = (() => {
       return true;
     });
     posicionarCamera(dt, agora);
+    if (!aVista) return; // o jogo está escondido: não gasta a placa de vídeo à toa
     // câmera ao vivo na cabeça de cada piloto (quando a pessoa está com a câmera ligada)
     if (meu) atualizarCabeca(meu.malha, meuNome);
     for (const r of remotos.values()) atualizarCabeca(r, r.nome);
     renderer.render(cena, camera);
+    medirPeso(dt);
+    if (toque && agora - ultimoHud < 90) return; // no celular, os números e o mapa andam mais devagar que o 3D
+    ultimoHud = agora;
     desenharHud(agora);
     desenharMinimapa();
   }
@@ -1330,13 +1406,16 @@ MODULOS_JOGO.kart = (() => {
     }
     camera.lookAt(alvo.x + Math.sin(alvo.a) * 5, 1.2, alvo.z + Math.cos(alvo.a) * 5);
     const turbo = meu && agora < meu.turboAte;
-    const fov = turbo ? 80 : 68;
+    const fov = turbo ? fovBase + 12 : fovBase;
     if (Math.abs(camera.fov - fov) > 0.2) { camera.fov += (fov - camera.fov) * (1 - Math.exp(-5 * dt)); camera.updateProjectionMatrix(); }
   }
 
   function desenharHud(agora) {
     const correndo = e.fase === 'contagem' || e.fase === 'corrida';
+    modoCorrida(correndo && !!meu);
+    if (controles) controles.hidden = !correndo || !meu;
     hud.hidden = !correndo;
+    if (toque) hud.querySelector('.kart-ajuda').hidden = !meu || (e.fase === 'corrida' && agoraServidor() > e.inicio + 5000);
     minimapa.hidden = !correndo;
     let texto = '', classe = 'kart-centro';
     if (e.fase === 'contagem' || (e.fase === 'corrida' && agoraServidor() < e.inicio + 900)) {
@@ -1387,7 +1466,7 @@ MODULOS_JOGO.kart = (() => {
           caixaItem.append(icone(ITENS[mostrar].icone, 'kart-item-ic ' + mostrar));
           if (mostrar === 'turbo3' && !meu.roleta) caixaItem.append(criarEl('b', 'kart-cargas', 'x' + meu.cargas));
         }
-        nomeItem.textContent = meu.roleta ? '' : meu.item ? ITENS[meu.item].nome + ' · Espaço' : '';
+        nomeItem.textContent = meu.roleta ? '' : meu.item ? ITENS[meu.item].nome + (toque ? '' : ' · Espaço') : '';
       }
     } else {
       hud.querySelector('.kart-volta').textContent = '';
@@ -1472,5 +1551,5 @@ MODULOS_JOGO.kart = (() => {
     if (e && !painel.hidden) desenharPainel();
   }
 
-  return { titulo: 'Bola Kart', icone: 'kart', trilha: 'kart', montar, atualizar, evento, posRemota, avatares, desmontar };
+  return { titulo: 'Bola Kart', icone: 'kart', trilha: 'kart', deitado: true, montar, atualizar, evento, posRemota, avatares, desmontar };
 })();

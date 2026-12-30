@@ -32,16 +32,9 @@ const SONS_SOUNDBOARD = ['buzina', 'badumtss', 'fracasso', 'plateia', 'pum', 'gr
 // Aviso que aparece no canto da tela: texto + nome do ícone
 const av = (texto, icone) => ({ texto, icone });
 
-// Versão das páginas: muda quando os arquivos mudam. Quem ficou com o Distopia aberto durante uma
-// atualização recarrega sozinho (a qualidade da tela, por exemplo, depende do navegador de quem transmite).
-const VERSAO_PAGINA = (() => {
-  const h = crypto.createHash('sha1');
-  const publica = path.join(PASTA, 'public');
-  for (const pasta of [publica, path.join(publica, 'jogos')]) {
-    for (const arq of fs.readdirSync(pasta).sort()) if (/\.(js|css|html|svg)$/.test(arq)) h.update(arq).update(fs.readFileSync(path.join(pasta, arq)));
-  }
-  return h.digest('hex').slice(0, 12);
-})();
+// A página (public/), junta e comprimida para abrir rápido até no celular
+const PUBLICA = path.join(PASTA, 'public');
+const pagina = require('./pagina')(PUBLICA);
 
 // ---------- Dados antigos (versões que guardavam tudo em "dados", dentro do programa) ----------
 // Se existir uma pasta "dados" dentro do programa, ela é copiada para a pasta nova.
@@ -292,7 +285,9 @@ app.disable('x-powered-by');
 // A janela do link (2-abrir-para-amigos) usa esta resposta para conferir se o link chega mesmo neste servidor
 const CODIGO_SERVIDOR = 'distopia-bolastica ' + crypto.randomBytes(12).toString('hex');
 app.get('/api/oi', (req, res) => res.set('cache-control', 'no-store').type('text').send(CODIGO_SERVIDOR));
-app.use(express.static(path.join(PASTA, 'public')));
+app.get('/app.webmanifest', (req, res) => res.type('application/manifest+json').set('cache-control', 'no-cache').send(JSON.stringify(pagina.manifesto(cfg.nome))));
+app.use(pagina.entregar);
+app.use(express.static(PUBLICA, { setHeaders: pagina.guardarFiguras }));
 app.use('/avatares', express.static(PASTA_AVATARES, { maxAge: '365d' }));
 app.use('/figurinhas', express.static(PASTA_FIGURINHAS, { maxAge: '365d' }));
 app.use('/imagens', express.static(PASTA_IMAGENS, { maxAge: '365d' }));
@@ -375,7 +370,7 @@ io.on('connection', (socket) => {
       outro.disconnect(true);
     }
   }
-  const eu = { id: socket.id, nome: socket.data.nome, voz: null, mudo: false, surdo: false, camId: null, telaId: null };
+  const eu = { id: socket.id, nome: socket.data.nome, celular: !!(socket.handshake.auth || {}).celular, voz: null, mudo: false, surdo: false, camId: null, telaId: null };
   const envios = []; // horários das últimas mensagens (anti-spam)
   let ultimoDigitando = 0;
   let ultimoSom = 0;
@@ -393,7 +388,8 @@ io.on('connection', (socket) => {
     avatares,
     figurinhas: listaFigurinhas(),
     iceServers: servidoresDeVoz(socket),
-    versao: VERSAO_PAGINA,
+    versao: pagina.versao,
+    sonsProprios: Object.fromEntries(['entrada', 'saida'].map((t) => [t, fs.existsSync(path.join(PUBLICA, 'sons', t + '.mp3'))])),
   });
   // página de uma versão antiga, que ainda não sabe se recarregar sozinha
   if (!(socket.handshake.auth || {}).recarrega) socket.emit('aviso', { ...av('O Distopia foi atualizado! Aperte F5 para carregar a versão nova.', 'rocket'), dur: 60000 });

@@ -31,6 +31,16 @@ function volumeMusica() {
 }
 const musicaMuda = () => guardar.get('musica-mudo') === 'sim';
 
+// O player do YouTube é pesado (mais de 1 MB): só é baixado quando alguém coloca a primeira música
+let pediuYouTube = false;
+function carregarYouTube() {
+  if (pediuYouTube) return;
+  pediuYouTube = true;
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.onerror = () => { pediuYouTube = false; s.remove(); }; // sem internet: tenta de novo na próxima
+  document.head.append(s);
+}
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player('yt-player', {
     width: '100%',
@@ -90,6 +100,8 @@ function sincronizarMusica() {
     fila.append(li);
   }
 
+  if (atual) carregarYouTube();
+  window.Cel?.atualizarFolha();
   if (!ytPronto) return;
   if (!atual) {
     if (ytCarregadoId) { yt.stopVideo(); ytCarregadoId = null; }
@@ -105,7 +117,9 @@ function sincronizarMusica() {
     if (musica.tocando) {
       // o navegador pode bloquear o som automático; mostra um botão se não começar
       setTimeout(() => {
-        if (musica && musica.tocando && yt.getPlayerState() !== YT.PlayerState.PLAYING) $('#bt-musica-ativar').hidden = false;
+        if (!musica || !musica.tocando || yt.getPlayerState() === YT.PlayerState.PLAYING) return;
+        $('#bt-musica-ativar').hidden = false;
+        window.Cel?.musicaParada();
       }, 3000);
     }
     return;

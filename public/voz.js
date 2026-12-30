@@ -66,13 +66,20 @@ function restricoesMic(paraFiltro = false) {
   return { deviceId: id ? { ideal: id } : undefined, echoCancellation: true, noiseSuppression: !paraFiltro, autoGainControl: true };
 }
 const abrirMic = async (paraFiltro) => (await navigator.mediaDevices.getUserMedia({ audio: restricoesMic(paraFiltro) })).getAudioTracks()[0];
+// Celular: imagem na medida (ela aparece pequena para os amigos) para não esquentar nem gastar a bateria
+const soDedo = matchMedia('(hover: none) and (pointer: coarse)').matches;
+let ladoCam = 'user'; // qual câmera do celular: 'user' é a da frente, 'environment' a de trás
+let virouCam = false;
 function restricoesCam() {
-  const id = guardar.get('cam');
-  return { deviceId: id ? { ideal: id } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  const id = virouCam ? null : guardar.get('cam');
+  const qual = id ? { deviceId: { ideal: id } } : soDedo ? { facingMode: { ideal: ladoCam } } : {};
+  if (soDedo) return { ...qual, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24, max: 24 } };
+  return { ...qual, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
 }
+const camEspelhada = () => (camStream?.getVideoTracks()[0]?.getSettings().facingMode || ladoCam) !== 'environment'; // só a da frente parece um espelho
 
 // ================= Microfone (mudo, surdo, aperte-para-falar) =================
-const pttLigado = () => guardar.get('ptt') === 'sim';
+const pttLigado = () => guardar.get('ptt') === 'sim' && !soDedo; // sem teclado não tem o que apertar
 const teclaPtt = () => guardar.get('ptt-tecla') || 'KeyV';
 function micAtivo() {
   return !mudo && !surdo && (!pttLigado() || pttApertado);
@@ -170,6 +177,7 @@ async function entrarVoz(id) {
   if (canalVoz) sairVoz();
   canalVoz = id;
   atualizarPainel();
+  window.Cel?.entrouNaCall();
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: restricoesMic() });
     micCru = micStream.getAudioTracks()[0];
@@ -220,6 +228,7 @@ function sairVoz(avisarServidor = true) {
   desenharCanais();
   desenharVideos();
   atualizarStatusEu();
+  window.Cel?.saiuDaCall(!avisarServidor);
 }
 
 function enviarEstado() {
@@ -287,9 +296,34 @@ async function alternarCam() {
     if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
     camStream = s;
     camStream.getTracks().forEach((t) => enviarParaTodos(t, camStream));
+    if (window.Cel) navigator.mediaDevices.enumerateDevices().then((l) => { Cel.podeVirar = l.filter((d) => d.kind === 'videoinput').length > 1; desenharVideos(); });
   }
   enviarEstado();
   atualizarPainel();
+  desenharVideos();
+}
+
+// Celular: troca entre a câmera da frente e a de trás (o Android só abre a outra depois de fechar a primeira)
+let virando = false;
+async function virarCam() {
+  if (!camStream || virando) return;
+  virando = true;
+  const antes = camStream, velho = camStream.getVideoTracks()[0], lado = ladoCam;
+  const idVelho = velho.getSettings().deviceId;
+  const abrir = async (extra) => (await navigator.mediaDevices.getUserMedia({ video: { ...restricoesCam(), ...extra } })).getVideoTracks()[0];
+  velho.stop();
+  virouCam = true;
+  ladoCam = lado === 'user' ? 'environment' : 'user';
+  let novo = await abrir().catch(() => null);
+  if (novo && novo.getSettings().deviceId === idVelho) { // o aparelho não disse qual é a de trás: pega a próxima da lista
+    const outra = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === 'videoinput' && d.deviceId !== idVelho);
+    if (outra) { novo.stop(); novo = await abrir({ facingMode: undefined, deviceId: { exact: outra.deviceId } }).catch(() => null); }
+  }
+  if (!novo) { ladoCam = lado; novo = await abrir({ facingMode: undefined, deviceId: { exact: idVelho } }).catch(() => null); aviso({ texto: 'Não consegui abrir a outra câmera.', icone: 'video-off' }); }
+  virando = false;
+  if (camStream !== antes) { novo?.stop(); return; } // desligou a câmera enquanto virava
+  if (!novo) return alternarCam();
+  trocarTrack(camStream, velho, novo);
   desenharVideos();
 }
 
@@ -351,6 +385,7 @@ function pararTela() {
 // ================= Painel de voz =================
 function atualizarPainel() {
   aplicarRecolher();
+  window.Cel?.atualizarFolha();
   $('#painel-voz').hidden = !canalVoz;
   if (!canalVoz || !info) return;
   $('#voz-nome').textContent = info.canaisVoz.find((c) => c.id === canalVoz)?.nome || '';
@@ -504,6 +539,7 @@ function criarPar(id) {
       par.vigia = null;
       const gelo = pc.getReceivers()[0]?.transport?.iceTransport;
       if (gelo) gelo.onselectedcandidatepairchange = () => setTimeout(verCaminho, 300, par); // trocou de caminho
+      window.Cel?.oQueVejo();
       return verCaminho(par);
     }
     if (!par.vigia && pc.connectionState !== 'closed') vigiarVoz(par);
@@ -551,25 +587,38 @@ async function negociar(par) {
     par.fazendoOferta = true;
     await par.pc.setLocalDescription();
     socket.emit('sinal', { para: par.id, dados: { description: par.pc.localDescription } });
+    par.ofertaEm = performance.now();
   } catch (e) {
     console.error(e);
   } finally {
     par.fazendoOferta = false;
   }
 }
+// O pedido de conexão ficou sem resposta (a internet do amigo piscou bem na hora): manda de novo, senão a câmera ou a
+// tela de alguém nunca apareceria para ele
+function cobrarResposta(par) {
+  if (par.pc.signalingState !== 'have-local-offer' || par.fazendoOferta || performance.now() - (par.ofertaEm || 0) < 5000) return;
+  par.ofertaEm = performance.now();
+  socket.emit('sinal', { para: par.id, dados: { description: par.pc.localDescription } });
+}
 
 async function receberSinal({ de, dados }) {
   if (!canalVoz) return;
   if (dados && dados.tela) return receberRecadoTela(de, dados.tela); // qualidade da transmissão (tela.js)
+  if (dados && dados.vejo) return receberVejo(de, dados.vejo); // o que o celular do amigo está mostrando (tela.js)
   const par = pares.get(de) || criarPar(de);
   const { pc } = par;
   try {
     if (dados.description) {
       const d = dados.description;
-      const colisao = d.type === 'offer' && (par.fazendoOferta || pc.signalingState !== 'stable');
+      // (se ainda estou lendo a resposta do meu pedido, a conexão já vai ficar livre: não é colisão. Sem isso, às vezes
+      // quem entrava com alguém transmitindo não recebia a imagem)
+      const livre = !par.fazendoOferta && (pc.signalingState === 'stable' || par.lendoResposta);
+      const colisao = d.type === 'offer' && !livre;
       par.ignorarOferta = !par.polite && colisao;
       if (par.ignorarOferta) return;
-      await pc.setRemoteDescription(d);
+      par.lendoResposta = d.type === 'answer';
+      try { await pc.setRemoteDescription(d); } finally { par.lendoResposta = false; }
       if (d.type === 'offer') {
         await pc.setLocalDescription();
         socket.emit('sinal', { para: de, dados: { description: pc.localDescription } });
@@ -591,6 +640,7 @@ function enviarTrack(par, track, stream) {
   const sender = par.pc.addTrack(track, stream);
   par.envios.set(track, sender);
   if (stream === telaStream && track.kind === 'video') prepararEnvioTela(par, sender);
+  else if (stream === camStream && track.kind === 'video') ajustarCamera(par);
 }
 function enviarParaTodos(track, stream) {
   for (const par of pares.values()) enviarTrack(par, track, stream);
@@ -675,7 +725,7 @@ function novoTile(tipo) {
   } else {
     d.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
-      if (d.dataset.nome) abrirCartao(d.dataset.nome, d);
+      if (d.dataset.nome && !window.Cel?.ativo) abrirCartao(d.dataset.nome, d);
     });
     // botão de volume no canto do vídeo (só aparece nos outros, não em você)
     const bv = botaoIcone('volume-2', '', 'bt-vol-tile', 'Volume desta pessoa (só para você)');
@@ -683,7 +733,9 @@ function novoTile(tipo) {
     bv.addEventListener('dblclick', (ev) => ev.stopPropagation());
     d.append(bv);
   }
+  v.addEventListener('resize', () => d.classList.toggle('em-pe', v.videoHeight > v.videoWidth * 1.05)); // câmera de celular em pé
   d.addEventListener('dblclick', () => {
+    if (window.Cel?.ativo) return; // no celular, um toque já amplia (celular.js)
     if (document.fullscreenElement) document.exitFullscreen();
     else d.requestFullscreen?.();
   });
@@ -750,10 +802,12 @@ function atualizarTile(t, o) {
 function desenharVideos() {
   $('#area-video').hidden = !canalVoz;
   const desejados = new Set();
+  let quantos = 0;
 
   if (canalVoz) {
     const naSala = usuarios.filter((u) => u.voz === canalVoz);
     if (!naSala.some((u) => u.id === eu)) naSala.unshift({ id: eu, nome: meuNome, mudo });
+    quantos = naSala.length;
     for (const u of naSala) {
       const souEu = u.id === eu;
       const par = pares.get(u.id);
@@ -781,7 +835,7 @@ function desenharVideos() {
       atualizarTile(obter(chave, () => novoTile('pessoa')), {
         id: u.id,
         nome: u.nome, rotulo: u.nome + (souEu ? ' (você)' : ''), stream: cam, mutar: true,
-        espelhar: souEu, mudo: souEu ? mudo || surdo : u.mudo, surdo: souEu ? surdo : u.surdo, pelaPonte: !!par?.pelaPonte, ordem: 1,
+        espelhar: souEu && camEspelhada(), mudo: souEu ? mudo || surdo : u.mudo, surdo: souEu ? surdo : u.surdo, pelaPonte: !!par?.pelaPonte, ordem: 1,
       });
     }
 
@@ -815,6 +869,7 @@ function desenharVideos() {
     el.remove();
     tiles.delete(chave);
   }
+  if (canalVoz) window.Cel?.desenhouVideos(quantos);
   aplicarVolumesUsuarios();
   if (window.atualizarCamerasNosJogos) atualizarCamerasNosJogos();
   // alguém entrou ou saiu com o painel de volumes aberto: atualiza a lista
@@ -828,7 +883,7 @@ function camerasDaSala() {
   for (const u of usuarios.filter((x) => x.voz === canalVoz)) {
     const souEu = u.id === eu;
     const stream = souEu ? camStream : (u.camId ? pares.get(u.id)?.streams.get(u.camId) : null);
-    if (stream && stream.getVideoTracks().length) lista.push({ id: u.id, nome: u.nome, stream, souEu });
+    if (stream && stream.getVideoTracks().length) lista.push({ id: u.id, nome: u.nome, stream, espelho: souEu && camEspelhada() });
   }
   return lista;
 }
@@ -1032,17 +1087,22 @@ function monitorarFala(idUsuario, stream) {
     const ctx = ctxAudio();
     const src = ctx.createMediaStreamSource(stream);
     const an = ctx.createAnalyser();
-    an.fftSize = 512;
+    an.fftSize = 1024;
     src.connect(an);
     analisadores.set(stream.id, { an, src, idUsuario, dados: new Uint8Array(an.fftSize), ultimo: 0 });
-    if (analisadores.size === 1) requestAnimationFrame(loopFala);
+    timerFala ||= setTimeout(loopFala, 100);
   } catch (e) {
     console.warn('Sem indicador de fala:', e);
   }
 }
 let falandoAgora = new Set();
+let timerFala = 0, ultimaFala = '', voltasFala = 0;
+// 10 vezes por segundo já parece instantâneo, e não obriga o celular a redesenhar a tela sem parar
 function loopFala() {
+  timerFala = 0;
   if (!analisadores.size) return;
+  timerFala = setTimeout(loopFala, document.hidden ? 600 : 100);
+  if (document.hidden) return;
   const agora = performance.now();
   const falando = new Set();
   for (const a of analisadores.values()) {
@@ -1054,11 +1114,15 @@ function loopFala() {
   }
   if (!micAtivo()) falando.delete(eu);
   falandoAgora = falando;
+  // só mexe na tela quando alguém começa ou para de falar (e, por garantia, duas vezes por segundo)
+  const quem = [...falando].sort().join();
+  if (quem === ultimaFala && ++voltasFala < 5) return;
+  ultimaFala = quem;
+  voltasFala = 0;
   for (const [chave, el] of tiles) {
     if (chave.startsWith('u:')) el.classList.toggle('falando', falando.has(chave.slice(2)));
   }
   document.querySelectorAll('.av-vivo, .na-sala li').forEach((el) => el.classList.toggle('falando', falando.has(el.dataset.id)));
-  requestAnimationFrame(loopFala);
 }
 function pararAnalisadores() {
   for (const a of analisadores.values()) { try { a.src.disconnect(); } catch { /* ok */ } }
@@ -1067,13 +1131,9 @@ function pararAnalisadores() {
 
 // ================= Puns de entrar e sair =================
 const somLigado = () => guardar.get('sons') !== 'nao';
-const sonsPersonalizados = {};
-for (const tipo of ['entrada', 'saida']) {
-  fetch(`sons/${tipo}.mp3`, { method: 'HEAD' }).then((r) => (sonsPersonalizados[tipo] = r.ok)).catch(() => {});
-}
 function tocarPum(tipo) {
   if (!somLigado() || surdo) return;
-  if (sonsPersonalizados[tipo]) {
+  if (info?.sonsProprios?.[tipo]) { // o dono colocou um som dele em public/sons
     const a = new Audio(`sons/${tipo}.mp3`);
     a.volume = 0.8;
     a.play().catch(() => Som.pumSintetizado(tipo));
@@ -1186,4 +1246,5 @@ $('#sel-cam').onchange = async (e) => {
   }
 };
 
+document.documentElement.classList.toggle('sem-tela', !temTela);
 if (!temTela) $('#bt-tela').classList.add('sem-suporte');

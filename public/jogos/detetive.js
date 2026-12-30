@@ -170,7 +170,7 @@ MODULOS_JOGO.palavras = (() => {
     const grade = criarEl('div', 'det-grade');
     const souAgenteDaVez = e.fase === 'jogando' && e.pista && e.eu.time === e.vez && !e.eu.chefe;
     e.cartas.forEach((c, i) => {
-      const carta = criarEl('button', 'det-carta');
+      const carta = criarEl('button', 'det-carta' + (c.palavra.length > 8 ? ' longa' : ''));
       carta.type = 'button';
       carta.dataset.i = i;
       if (c.cor) carta.classList.add('cor-' + c.cor);
@@ -226,7 +226,7 @@ MODULOS_JOGO.palavras = (() => {
         const form = criarEl('form', 'det-form-pista');
         const inp = criarEl('input');
         inp.id = 'det-pista';
-        inp.placeholder = 'Sua dica (1 palavra)';
+        inp.placeholder = soDedo ? 'Sua dica' : 'Sua dica (1 palavra)';
         inp.maxLength = 30;
         inp.autocomplete = 'off';
         inp.value = rascunhoPista;
@@ -254,7 +254,7 @@ MODULOS_JOGO.palavras = (() => {
       barra.append(pista);
       if (e.pista.chutes < 99) barra.append(criarEl('span', 'det-chutes', `${e.pista.chutes} chute${e.pista.chutes > 1 ? 's' : ''} restante${e.pista.chutes > 1 ? 's' : ''}`));
       if (e.eu.time === e.vez && !e.eu.chefe) {
-        barra.append(criarEl('span', 'det-dica', 'Clique 1x para marcar, 2x para revelar'));
+        barra.append(criarEl('span', 'det-dica', soDedo ? 'Toque para marcar; de novo para revelar' : 'Clique 1x para marcar, 2x para revelar'));
         const passar = botaoIcone('skip-forward', 'Passar a vez', 'secundario');
         passar.onclick = () => acaoJogo('passar');
         barra.append(passar);

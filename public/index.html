@@ -2,13 +2,25 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Distopia Bolastica</title>
+  <meta name="theme-color" content="#2a1f31">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Distopia">
+  <link rel="manifest" href="app.webmanifest">
   <link rel="icon" href="logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <link rel="apple-touch-icon" href="logo.png">
+  <link rel="preload" as="font" type="font/woff2" href="/fontes/nunito.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/fontes/fredoka.woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="celular.css">
+  <script>
+    // Celular (ou janela estreita): a classe "cel" liga o visual do celular.css antes do primeiro desenho
+    const telaDeCelular = matchMedia('(max-width: 900px), (max-height: 500px) and (pointer: coarse)');
+    document.documentElement.classList.toggle('cel', telaDeCelular.matches);
+    document.documentElement.dataset.tela = 'canais';
+  </script>
 </head>
 <body>
 <div id="fundo" class="fundo" aria-hidden="true"></div>
@@ -86,7 +98,7 @@
         <div class="musica-player">
           <div id="yt-player"></div>
           <div id="musica-vazio" class="musica-vazio">Nada tocando.<br>Cole um link do YouTube abaixo.</div>
-          <button id="bt-musica-ativar" class="musica-ativar" type="button" hidden><svg class="ic"><use href="/icones.svg#i-volume-2"/></svg> Clique para ouvir</button>
+          <button id="bt-musica-ativar" class="musica-ativar" type="button" hidden><svg class="ic"><use href="/icones.svg#i-volume-2"/></svg> Tocar para mim</button>
         </div>
         <div id="musica-titulo" class="musica-titulo"></div>
         <div class="musica-controles">
@@ -119,6 +131,8 @@
         <button id="bt-tela" title="Compartilhar tela"><svg class="ic"><use href="/icones.svg#i-monitor-up"/></svg></button>
         <button id="bt-reels" title="Modo Reels (Instagram / TikTok)"><svg class="ic"><use href="/icones.svg#i-smartphone"/></svg></button>
         <button id="bt-jogos" title="Jogos"><svg class="ic"><use href="/icones.svg#i-gamepad-2"/></svg></button>
+        <button id="bt-chat-call" class="so-cel" type="button" title="Abrir o chat"><svg class="ic"><use href="/icones.svg#i-message-circle"/></svg><i class="conta" hidden></i></button>
+        <button id="bt-mais" class="so-cel" type="button" title="Mais opções"><svg class="ic"><use href="/icones.svg#i-ellipsis"/></svg></button>
         <button id="bt-sair" class="perigo" title="Sair da sala de voz"><svg class="ic"><use href="/icones.svg#i-phone-off"/></svg></button>
       </div>
     </div>
@@ -134,6 +148,12 @@
 
   <main class="principal">
     <section id="area-video" class="area-video" hidden>
+      <header class="topo-call so-cel">
+        <button id="bt-call-min" type="button" class="bt-icone" title="Diminuir a call"><svg class="ic"><use href="/icones.svg#i-chevron-down"/></svg></button>
+        <div class="topo-call-textos"><b id="call-nome" class="titulo"></b><small id="call-gente"></small></div>
+        <button id="bt-virar-cam" type="button" class="bt-icone" title="Virar a câmera" hidden><svg class="ic"><use href="/icones.svg#i-switch-camera"/></svg></button>
+        <button id="bt-call-volumes" type="button" class="bt-icone" title="Volume da galera"><svg class="ic"><use href="/icones.svg#i-sliders-horizontal"/></svg></button>
+      </header>
       <div id="faixa-reels" class="faixa-reels" hidden>
         <svg class="ic"><use href="/icones.svg#i-smartphone"/></svg>
         <span id="faixa-reels-texto"></span>
@@ -141,8 +161,10 @@
       </div>
       <div id="area-jogo" class="area-jogo" hidden>
         <div class="jogo-topo">
+          <button id="bt-jogo-call-min" type="button" class="bt-icone so-cel" title="Diminuir a call"><svg class="ic"><use href="/icones.svg#i-chevron-down"/></svg></button>
           <b id="jogo-titulo" class="titulo"></b>
           <span class="espaco"></span>
+          <button id="bt-jogo-mais" type="button" class="bt-icone so-cel" title="Opções do jogo"><svg class="ic"><use href="/icones.svg#i-ellipsis"/></svg></button>
           <div class="jogo-trilha" title="Trilha sonora (só para você)">
             <button id="bt-trilha" type="button" class="bt-icone"><svg class="ic"><use href="/icones.svg#i-music"/></svg></button>
             <input type="range" id="vol-trilha" min="0" max="100">
@@ -160,6 +182,7 @@
 
     <section class="chat" id="chat">
       <header class="topo-chat">
+        <button id="bt-voltar-chat" type="button" class="bt-icone so-cel" title="Voltar para os canais"><svg class="ic"><use href="/icones.svg#i-arrow-left"/></svg></button>
         <svg class="ic cerquilha"><use href="/icones.svg#i-hash"/></svg>
         <span id="chat-nome"></span>
         <button id="bt-renomear-chat" class="bt-icone" title="Renomear este canal"><svg class="ic"><use href="/icones.svg#i-pencil"/></svg></button>
@@ -177,13 +200,14 @@
         <div id="painel-figs" class="painel-figs" hidden>
           <div class="painel-figs-topo">
             <b class="titulo">Figurinhas</b>
-            <span class="sub">Clique para enviar</span>
+            <span class="sub so-pc">Clique para enviar</span>
+            <span class="sub so-cel">Segure a sua para apagar</span>
           </div>
           <div id="grade-figs" class="grade-figs"></div>
         </div>
         <div class="caixa-msg">
           <button type="button" id="bt-anexo" class="bt-icone" title="Enviar imagem (ou cole com Ctrl+V)"><svg class="ic"><use href="/icones.svg#i-image-plus"/></svg></button>
-          <input id="in-msg" maxlength="2000" placeholder="Mande uma mensagem..." autocomplete="off">
+          <textarea id="in-msg" rows="1" maxlength="2000" placeholder="Mande uma mensagem..." autocomplete="off" enterkeyhint="send"></textarea>
           <button type="button" id="bt-figurinhas" class="bt-icone" title="Figurinhas"><svg class="ic"><use href="/icones.svg#i-sticker"/></svg></button>
           <button type="submit" class="bt-icone bt-enviar" title="Enviar"><svg class="ic"><use href="/icones.svg#i-send"/></svg></button>
         </div>
@@ -199,10 +223,39 @@
       <div class="secao">Em call — <span id="qtd-call">0</span></div>
       <ul id="lista-call" class="lista-pessoas"></ul>
     </div>
-    <div class="secao">Online — <span id="qtd-online">0</span></div>
-    <ul id="lista-membros" class="lista-pessoas"></ul>
+    <div id="bloco-online">
+      <div class="secao">Online — <span id="qtd-online">0</span></div>
+      <ul id="lista-membros" class="lista-pessoas"></ul>
+    </div>
   </aside>
+
+  <!-- ===== Só no celular: tela "Você" e a barra de baixo ===== -->
+  <section id="tela-voce" class="tela-voce so-cel">
+    <div class="voce-topo">
+      <span id="voce-avatar" class="av av-80"></span>
+      <div class="voce-textos"><b id="voce-nome" class="titulo"></b><small id="voce-status"></small></div>
+    </div>
+    <div id="voce-estat" class="voce-estat"></div>
+    <div class="lista-toque">
+      <button type="button" data-voce="perfil"><svg class="ic"><use href="/icones.svg#i-camera"/></svg><span>Foto de perfil e suas horas</span><svg class="ic"><use href="/icones.svg#i-chevron-right"/></svg></button>
+      <button type="button" data-voce="ranking"><svg class="ic"><use href="/icones.svg#i-trophy"/></svg><span>Ranking da galera</span><svg class="ic"><use href="/icones.svg#i-chevron-right"/></svg></button>
+      <button type="button" data-voce="config"><svg class="ic"><use href="/icones.svg#i-settings"/></svg><span>Áudio, câmera e sons</span><svg class="ic"><use href="/icones.svg#i-chevron-right"/></svg></button>
+      <button type="button" data-voce="conta"><svg class="ic"><use href="/icones.svg#i-key-round"/></svg><span>Conta e senha</span><svg class="ic"><use href="/icones.svg#i-chevron-right"/></svg></button>
+    </div>
+    <div class="lista-toque">
+      <button type="button" id="bt-instalar"><svg class="ic"><use href="/icones.svg#i-download"/></svg><span>Colocar o Distopia na tela inicial</span><svg class="ic"><use href="/icones.svg#i-chevron-right"/></svg></button>
+    </div>
+  </section>
+  <nav class="barra-cel so-cel" aria-label="Telas">
+    <button type="button" data-ir-tela="canais"><svg class="ic"><use href="/icones.svg#i-hash"/></svg><span>Canais</span><i class="conta" hidden></i></button>
+    <button type="button" data-ir-tela="galera"><svg class="ic"><use href="/icones.svg#i-users"/></svg><span>Galera</span></button>
+    <button type="button" data-ir-tela="voce"><span id="barra-avatar" class="av"></span><span>Você</span></button>
+  </nav>
 </div>
+
+<!-- Folha que sobe de baixo (celular): opções da call, de uma mensagem, de um canal... -->
+<div id="sombra-cel" class="sombra-cel so-cel" hidden></div>
+<div id="folha" class="folha so-cel" role="dialog" aria-modal="true" hidden></div>
 
 <!-- Soundboard -->
 <div id="painel-soundboard" class="painel-soundboard" hidden>
@@ -241,14 +294,14 @@
         <h3>Áudio e vídeo</h3>
         <label>Microfone <select id="sel-mic"></select></label>
         <label>Câmera <select id="sel-cam"></select></label>
-        <label>Quando eu transmitir a tela, priorizar
+        <label class="so-tela">Quando eu transmitir a tela, priorizar
           <select id="sel-modo-tela">
             <option value="auto">Automático (recomendado)</option>
             <option value="nitidez">Nitidez (textos, sites, trabalhos)</option>
             <option value="fluidez">Fluidez (jogos e vídeos)</option>
           </select>
         </label>
-        <label>Tamanho da minha transmissão
+        <label class="so-tela">Tamanho da minha transmissão
           <select id="sel-qualidade">
             <option value="720-30">720p · 30 quadros (computador fraco)</option>
             <option value="1080-30">1080p · 30 quadros (recomendado)</option>
@@ -257,8 +310,8 @@
           </select>
           <small class="dica-config">Vale para a tela que você transmite. Para melhorar a tela de um amigo, use o botão Qualidade em cima do vídeo dele.</small>
         </label>
-        <label class="linha"><input type="checkbox" id="chk-ptt"> Aperte para falar</label>
-        <div class="linha-ptt">Tecla: <button type="button" id="bt-tecla-ptt" class="secundario mini">V</button><small>(só funciona com esta aba aberta na frente)</small></div>
+        <label class="linha so-teclado"><input type="checkbox" id="chk-ptt"> Aperte para falar</label>
+        <div class="linha-ptt so-teclado">Tecla: <button type="button" id="bt-tecla-ptt" class="secundario mini">V</button><small>(só funciona com esta aba aberta na frente)</small></div>
       </section>
       <section>
         <h3>Sons</h3>
@@ -282,7 +335,7 @@
       <button type="button" class="aba" data-aba="ranking"><svg class="ic"><use href="/icones.svg#i-trophy"/></svg> Ranking da galera</button>
       <button type="button" class="aba" data-aba="conta"><svg class="ic"><use href="/icones.svg#i-key-round"/></svg> Conta</button>
     </div>
-    <div class="aba-conteudo" data-aba="perfil">
+    <div class="aba-conteudo" data-aba="perfil" data-titulo="Foto e horas">
       <div class="perfil-topo">
         <div id="perfil-preview" class="av av-120"></div>
         <div class="perfil-info">
@@ -296,7 +349,7 @@
       </div>
       <div id="perfil-estat" class="estat-grade"></div>
     </div>
-    <div class="aba-conteudo" data-aba="ranking" hidden>
+    <div class="aba-conteudo" data-aba="ranking" data-titulo="Ranking da galera" hidden>
       <div class="ranking-opcoes">
         <button type="button" class="chip ativa" data-ordem="call">Horas em call</button>
         <button type="button" class="chip" data-ordem="jogando">Horas jogando</button>
@@ -305,7 +358,7 @@
       </div>
       <ol id="lista-ranking" class="lista-ranking"></ol>
     </div>
-    <div class="aba-conteudo" data-aba="conta" hidden>
+    <div class="aba-conteudo" data-aba="conta" data-titulo="Conta e senha" hidden>
       <div class="conta-dados">
         <div><span class="det-rotulo">Usuário</span><b id="conta-usuario"></b></div>
         <div><span class="det-rotulo">Conta criada em</span><b id="conta-criada"></b></div>
@@ -373,8 +426,7 @@
 <div id="audios" hidden></div>
 <div id="avisos" class="avisos"></div>
 
-<script src="/socket.io/socket.io.js"></script>
-<script src="https://www.youtube.com/iframe_api" async></script>
+<script src="/socket.io/socket.io.min.js"></script>
 <script src="icones.js"></script>
 <script src="sons.js"></script>
 <script src="app.js"></script>
@@ -382,6 +434,7 @@
 <script src="voz.js"></script>
 <script src="tela.js"></script>
 <script src="musica.js"></script>
+<script src="celular.js"></script>
 <script src="jogos/jogos.js"></script>
 <script src="jogos/pistas.js"></script>
 <script src="jogos/cartas.js"></script>

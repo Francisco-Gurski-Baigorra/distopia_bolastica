@@ -136,8 +136,10 @@ function ordemFormatos() {
   const bons = lista.filter((m) => !((envioTela.ruins.get(envioTela.modo + ' ' + m) || 0) > performance.now()));
   return [...bons, ...lista.filter((m) => !bons.includes(m))];
 }
-function ordenarFormatos(codecs) {
+// (movimento no celular: H264, que qualquer aparelho abre com a placa de vídeo, sem esquentar)
+function ordenarFormatos(codecs, par) {
   const ordem = ordemFormatos();
+  if (envioTela.modo === 'fluidez' && noCelular(par)) { ordem.splice(ordem.indexOf('video/H264'), 1); ordem.unshift('video/H264'); }
   const lugar = (c) => { const i = ordem.indexOf(c.mimeType); return i < 0 ? 99 : i; };
   return codecs.map((c, i) => [c, i]).sort((a, b) => lugar(a[0]) - lugar(b[0]) || a[1] - b[1]).map(([c]) => c);
 }
@@ -158,7 +160,7 @@ function preferirFormato(par) {
   if (!tr || !tr.setCodecPreferences) return;
   const caps = window.RTCRtpReceiver && RTCRtpReceiver.getCapabilities && RTCRtpReceiver.getCapabilities('video');
   if (!caps) return;
-  try { tr.setCodecPreferences(ordenarFormatos(caps.codecs)); } catch (e) { console.warn('Formato do vídeo:', e.message); }
+  try { tr.setCodecPreferences(ordenarFormatos(caps.codecs, par)); } catch (e) { console.warn('Formato do vídeo:', e.message); }
 }
 
 const proporcaoTela = () => {
@@ -185,6 +187,7 @@ const quantosAssistem = () => Math.max(1, [...pares.values()].filter((p) => p.te
 // pesar no jogo de quem transmite (se a placa de vídeo faz o trabalho, não precisa).
 function tetoTela(q) {
   const aguenta = (navigator.hardwareConcurrency || 4) >= 12 ? 3 : 2;
+  if (noCelular(q.par)) return Math.min(envioTela.tetoPc, 720); // numa tela de celular, mais que isso nem aparece
   return Math.min(envioTela.tetoPc, q.placaDeVideo || quantosAssistem() <= aguenta ? Infinity : 720);
 }
 function nivelQueCabe(q, kbps) {
@@ -231,8 +234,8 @@ function aplicarEnvioTela(par) {
       e.maxFramerate = alvo.quadros;
       e.scaleResolutionDownBy = alvo.escala;
       e.priority = 'high'; // a tela tem preferência sobre a câmera
-      e.active = true;
-      const formato = comFormato && (p.codecs || []).length ? ordenarFormatos(p.codecs)[0] : null;
+      e.active = par.vejo?.tela !== 0; // o celular do amigo está mostrando outra coisa: descansa
+      const formato = comFormato && (p.codecs || []).length ? ordenarFormatos(p.codecs, par)[0] : null;
       if (formato) e.codec = formato; else delete e.codec;
       return p;
     };
@@ -251,6 +254,7 @@ function aplicarEnvioTela(par) {
 // ================= Ronda: a cada 2 segundos confere como está cada envio =================
 async function olharEnvioTela(par) {
   const q = par.tela;
+  if (par.vejo?.tela === 0) { q.antes = null; q.parados = q.pesados = 0; return; }
   let st;
   try { st = await q.sender.getStats(); } catch { return; }
   if (par.tela !== q) return;
@@ -344,7 +348,7 @@ function limiteLembrado(q, livre, enviado) {
 
 function formatoDesejado(q) {
   const p = q.sender.getParameters();
-  return p.codecs && p.codecs.length ? ordenarFormatos(p.codecs)[0].mimeType : null;
+  return p.codecs && p.codecs.length ? ordenarFormatos(p.codecs, q.par)[0].mimeType : null;
 }
 function trocarFormato(par) {
   const q = par.tela;
@@ -565,20 +569,72 @@ function decidirModoTela(agora) {
 // ================= Câmera mais leve enquanto você transmite a tela =================
 // A câmera aparece pequena quando tem tela: vai em 360p e sobra internet para a tela.
 // (também vai leve quando a conexão passa pela ponte do servidor)
+// Quem assiste no celular recebe na medida do quadro que está vendo, e nada quando a call não está na frente.
+const noCelular = (par) => !!usuarios.find((u) => u.id === par?.id)?.celular;
+const KBPS_CAMERA = { 720: 2500, 540: 1100, 360: 450 };
 function ajustarCamera(par) {
   const track = camStream && camStream.getVideoTracks()[0];
   const sender = track && par.envios.get(track);
-  const leve = envioTela.ativo || !!par.pelaPonte;
-  if (par.camSender !== sender) { par.camSender = sender; par.camLeve = undefined; } // ligou a câmera agora
+  if (par.camSender !== sender) {
+    par.camSender = sender; par.camAjuste = '720|1'; par.camTeto = 540; par.camPulo = 0; par.camEspera = 2000; // ligou a câmera agora
+    if (sender) for (const ms of [600, 1000, 1500]) setTimeout(medirCamera, ms, par);
+  }
   if (!sender) return;
-  if (par.camLeve === leve || (par.camLeve === undefined && !leve)) return;
+  const pequena = envioTela.ativo || par.pelaPonte || (soDedo && pares.size > 2) || par.vejo?.cam === 1;
+  const altura = Math.min(par.camTeto, pequena ? 360 : soDedo || noCelular(par) ? 540 : 720);
+  const ativa = par.vejo?.cam !== 0;
+  const ajuste = altura + '|' + (ativa ? 1 : 0);
+  if (par.camAjuste === ajuste) return;
   const p = sender.getParameters();
   const e = p.encodings && p.encodings[0];
   if (!e) return;
-  e.scaleResolutionDownBy = leve ? 2 : 1;
-  e.maxBitrate = leve ? 450000 : 2500000;
-  par.camLeve = leve;
-  sender.setParameters(p).catch(() => { par.camLeve = undefined; });
+  const { width: w = 1280, height: h = 720 } = track.getSettings();
+  e.scaleResolutionDownBy = Math.max(1, Math.min(w, h) / altura);
+  e.maxBitrate = KBPS_CAMERA[altura] * 1000;
+  e.active = ativa;
+  par.camAjuste = ajuste;
+  par.camDesde = performance.now();
+  sender.setParameters(p).catch(() => { par.camAjuste = null; });
+}
+// Internet fraca até este amigo: a imagem diminui em vez de encher de quadradinhos, e sobra espaço para a voz.
+// Começa em 540 e sobe para 720 assim que o navegador mede que cabe.
+async function medirCamera(par) {
+  if (!camStream || !par.camSender || par.vejo?.cam === 0 || par.pc.connectionState !== 'connected') return;
+  let st;
+  try { st = await par.camSender.getStats(); } catch { return; }
+  if (!par.camSender || !par.camAjuste) return;
+  let livre = 0, saida = null;
+  st.forEach((r) => {
+    if (r.type === 'candidate-pair' && r.availableOutgoingBitrate) livre = Math.max(livre, r.availableOutgoingBitrate / 1000);
+    if (r.type === 'outbound-rtp') saida = r;
+  });
+  const era = par.camTeto, quer = parseInt(par.camAjuste, 10), agora = performance.now();
+  const inteira = !!saida && Math.min(saida.frameWidth || 0, saida.frameHeight || 0) > quer * 0.9;
+  if (!livre) par.camTeto = 720; // Firefox: não conta quanto cabe, ele mesmo ajusta
+  else if (livre < 450) par.camTeto = 360;
+  else if (livre > 1400 && inteira && agora - par.camDesde > 3500) par.camTeto = 720; // já aguentou uns segundos sem engasgar
+  else if (era === 360) par.camTeto = livre > 650 ? 540 : 360;
+  else if (livre < 900) par.camTeto = 540;
+  if (par.camTeto !== era) return ajustarCamera(par);
+  // O navegador começa mandando uma imagem minúscula e leva uns 15 segundos para aumentar. Quando a medida mostra que a
+  // imagem inteira cabe com folga, mudar a preferência faz ele esquecer esse limite e ir direto para o tamanho certo.
+  if (!saida || inteira || saida.qualityLimitationReason !== 'bandwidth' || agora < par.camPulo) return;
+  if (livre < KBPS_CAMERA[quer] * 1.3 || (saida.targetBitrate || 0) < KBPS_CAMERA[quer] * 600) return;
+  par.camEspera = Math.min(120000, par.camEspera * 2);
+  par.camPulo = agora + par.camEspera; // se diminuiu de novo, a imagem é que é difícil: não fica insistindo
+  par.camDesde = agora;
+  const p = par.camSender.getParameters();
+  p.degradationPreference = p.degradationPreference === 'balanced' ? 'maintain-framerate' : 'balanced';
+  par.camSender.setParameters(p).catch(() => {});
+}
+// O celular de um amigo avisou o que está na tela dele: { cam: 0 nada, 1 pequena, 2 grande; tela: 0 ou 1 }
+function receberVejo(de, v) {
+  const par = pares.get(de);
+  if (!par || !v || typeof v !== 'object') return;
+  const antes = par.vejo;
+  par.vejo = { cam: [0, 1].includes(v.cam) ? v.cam : 2, tela: v.tela === 0 ? 0 : 1 };
+  ajustarCamera(par);
+  if (par.tela && antes?.tela !== par.vejo.tela) aplicarEnvioTela(par);
 }
 
 // ================= O que está chegando (para quem assiste) =================
@@ -618,8 +674,10 @@ async function rondaTela() {
   rondaOcupada = true;
   try {
     for (const par of [...pares.values()]) {
+      cobrarResposta(par);
       if (performance.now() - (par.viuCaminhoEm || 0) > 8000) await verCaminho(par);
       ajustarCamera(par);
+      await medirCamera(par);
       if (par.tela && envioTela.ativo) await olharEnvioTela(par);
     }
     for (const [chave, t] of tiles) {
@@ -652,7 +710,7 @@ function montarControlesTela(t) {
   const qualidade = botaoIcone('gauge', 'Qualidade', 'bt-qualidade-tela', 'Qualidade desta transmissão');
   const cheia = botaoIcone('maximize-2', '', 'bt-cheia-tela', 'Tela cheia');
   qualidade.onclick = () => abrirPainelQualidade(t.dataset.id, qualidade);
-  cheia.onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else t.requestFullscreen?.(); };
+  cheia.onclick = () => { if (window.Cel?.ativo) Cel.telaCheia(t); else if (document.fullscreenElement) document.exitFullscreen(); else t.requestFullscreen?.(); };
   caixa.append(info, qualidade, cheia);
   for (const ev of ['click', 'dblclick']) caixa.addEventListener(ev, (e) => e.stopPropagation());
   t.append(caixa);

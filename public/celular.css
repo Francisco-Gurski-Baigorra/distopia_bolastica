@@ -1,0 +1,571 @@
+/* =========================================================
+   DISTOPIA NO CELULAR
+   Vale quando a página tem a classe "cel" (ver o começo do index.html).
+   Uma tela por vez, em <html data-tela="...">: canais, galera, voce, chat ou call.
+   As trocas de tela, as folhas e os gestos ficam em celular.js.
+   ========================================================= */
+html:not(.cel) .so-cel { display: none !important; }
+.cel .so-pc { display: none !important; }
+
+.cel {
+  --em-cima: env(safe-area-inset-top, 0px);
+  --em-baixo: env(safe-area-inset-bottom, 0px);
+  --topo: 56px;
+  --barra: calc(60px + var(--em-baixo));
+  --doca: calc(86px + var(--em-baixo));
+  --vai: .24s cubic-bezier(.2, .8, .25, 1);
+}
+.cel, .cel body { overscroll-behavior: none; }
+.cel body { position: fixed; inset: 0; font-size: 16px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.cel * { scrollbar-width: none; }
+.cel ::-webkit-scrollbar { display: none; }
+.cel button, .cel .canal, .cel .lista-pessoas li, .cel .na-sala li, .cel .tile, .cel .msg { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.cel .bt-icone { min-width: 44px; min-height: 44px; }
+.cel .bt-icone .ic { width: 22px; height: 22px; }
+.cel input, .cel select, .cel textarea { font-size: 16px; } /* menor que isso, o iPhone dá zoom sozinho */
+.cel dialog::backdrop { backdrop-filter: none; }
+
+/* ---------- As telas ---------- */
+.cel .app { display: block; position: fixed; inset: 0 0 auto; height: var(--alto, 100dvh); overflow: hidden; contain: layout; background: var(--fundo-2); }
+.cel .principal { display: contents; }
+.cel .lateral, .cel .membros, .cel .tela-voce { position: absolute; inset: 0 0 var(--barra); border: 0; }
+.cel .membros, .cel .tela-voce { display: none; overflow-y: auto; }
+.cel[data-tela="galera"] .membros, .cel[data-tela="voce"] .tela-voce { display: block; }
+/* a lista de canais fica por baixo do chat e da call; só some depois que eles terminam de entrar.
+   (some com "visibility" porque o painel da voz e o da música moram aqui dentro e aparecem por cima) */
+.cel .lateral { visibility: hidden; transition: visibility 0s .24s; }
+.cel[data-tela="canais"] .lateral, .cel.puxando .lateral { visibility: visible; transition: none; }
+.cel[data-tela="galera"] .lateral, .cel[data-tela="voce"] .lateral { transition: none; }
+
+/* ---------- Barra de baixo ---------- */
+.barra-cel { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; height: var(--barra); padding-bottom: var(--em-baixo); display: grid; grid-template-columns: repeat(3, 1fr); background: var(--fundo-1); border-top: 1px solid #0007; }
+.barra-cel button { position: relative; display: grid; justify-items: center; align-content: center; gap: 4px; padding: 0; background: none; border: 0; color: var(--texto-fraco); font-size: 12px; font-weight: 700; line-height: 1; }
+.barra-cel .ic, .barra-cel .av { position: relative; width: 22px; height: 22px; font-size: 11px; margin: 4px 0; }
+.barra-cel button::before { content: ""; position: absolute; top: 5px; left: 50%; width: 56px; height: 30px; margin-left: -28px; background: var(--rosa); border-radius: 46% 54% 58% 42% / 58% 50% 50% 42%; transform: scale(0); }
+.barra-cel button.ativa { color: var(--texto); }
+.barra-cel button.ativa .ic { color: #2a0b1a; }
+.barra-cel button.ativa .av { box-shadow: 0 0 0 2px #2a0b1a; }
+.barra-cel button.ativa::before { transform: none; animation: chiclete .28s ease-out; }
+@keyframes chiclete { 0% { transform: scale(.5, .7); } 55% { transform: scale(1.12, .9); } 100% { transform: none; } }
+.conta { position: absolute; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--vermelho); color: #fff; font: 800 12px/1 "Nunito", sans-serif; box-shadow: 0 0 0 3px var(--fundo-1); }
+.barra-cel .conta { top: 4px; left: calc(50% + 12px); }
+
+/* ---------- Tela "Canais" ---------- */
+.cel .topo-servidor { min-height: calc(var(--topo) + 6px + var(--em-cima)); padding: calc(8px + var(--em-cima)) 16px 8px; font-size: 21px; gap: 12px; }
+.cel .canais { padding: 16px 10px 12px; touch-action: pan-y; }
+.cel .secao { text-transform: none; letter-spacing: 0; font-size: 14px; padding: 16px 10px 6px; }
+.cel .canais .secao:first-child { padding-top: 8px; }
+.cel .canal { min-height: 48px; padding: 0 12px; gap: 12px; font-size: 17px; border-radius: 14px; color: var(--texto); }
+.cel .canal .ic-canal { width: 22px; height: 22px; }
+.cel .canal .nome { font-weight: 600; }
+.cel .canal.ativo { background: var(--fundo-3); }
+.cel .canal:active { background: var(--fundo-4); }
+.cel .canal.nao-lido .nome { font-weight: 800; }
+.cel .canal .lapis { display: none; } /* segurar o dedo no canal abre as opções */
+.cel .contador { min-width: 24px; height: 22px; border-radius: 11px; font-size: 13px; }
+.cel #lista-voz .canal.ativo { background: #a6d14b1c; }
+.cel #lista-voz .canal.ativo .ic-canal { color: var(--meleca); }
+.cel .na-sala { padding-bottom: 4px; }
+.cel .na-sala li { min-height: 44px; padding: 2px 12px 2px 46px; gap: 10px; font-size: 15px; font-weight: 600; border-radius: 12px; }
+.cel .na-sala .av { width: 28px !important; height: 28px !important; font-size: 13px !important; }
+.cel .estado-icones { gap: 8px; }
+.cel .estado-icones .ic { width: 18px; height: 18px; }
+.cel .ao-vivo { font-size: 11px; padding: 2px 7px; border-radius: 6px; }
+.cel.em-call .canais, .cel.em-call .membros, .cel.em-call .tela-voce { padding-bottom: 84px; }
+
+/* ---------- Tela "Galera" ---------- */
+.cel .lateral .eu { display: none; } /* no celular isso é a tela "Você" */
+.cel .membros::before { content: "Galera"; display: block; padding: 6px 10px 2px; font: 700 26px/1.2 var(--fonte-titulo); }
+.cel .membros { padding: calc(12px + var(--em-cima)) 10px 12px; }
+.cel .lista-pessoas li { min-height: 58px; gap: 14px; padding: 6px 10px; border-radius: 14px; }
+.cel .lista-pessoas .av { width: 42px !important; height: 42px !important; font-size: 18px !important; }
+.cel .lista-pessoas .com-bolinha::after { width: 14px; height: 14px; }
+.cel .lista-pessoas .nome { font-size: 17px; font-weight: 700; }
+.cel .lista-pessoas .sub-nome { font-size: 13px; }
+
+/* ---------- Tela "Você" ---------- */
+.tela-voce { padding: calc(18px + var(--em-cima)) 14px 16px; }
+.voce-topo { display: flex; align-items: center; gap: 18px; padding: 4px 6px 18px; }
+.voce-topo .av-80 { box-shadow: 0 0 0 4px var(--fundo-2), 0 0 0 7px var(--rosa); }
+.voce-textos { min-width: 0; display: grid; gap: 2px; }
+.voce-textos b { font-size: 26px; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; }
+.voce-textos small { font-size: 15px; color: var(--texto-fraco); }
+.voce-estat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.voce-estat > div { display: grid; justify-items: center; gap: 1px; padding: 12px 6px; background: var(--fundo-3); border-radius: 16px; text-align: center; }
+.voce-estat b { font-family: var(--fonte-titulo); font-size: 20px; color: var(--mostarda); }
+.voce-estat small { font-size: 13px; color: var(--texto-fraco); }
+.lista-toque { display: grid; margin-bottom: 14px; background: var(--fundo-3); border-radius: 18px; overflow: hidden; }
+.lista-toque > button { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 8px 14px 8px 16px; background: none; border: 0; text-align: left; font-weight: 700; color: var(--texto); }
+.lista-toque > button + button { box-shadow: inset 0 1px 0 #ffffff0f; }
+.lista-toque > button:active { background: var(--fundo-4); }
+.lista-toque > button > span { flex: 1; min-width: 0; display: grid; line-height: 1.25; }
+.lista-toque > button > span small { font-weight: 400; font-size: 13px; color: var(--texto-fraco); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lista-toque > button > .ic { width: 22px; height: 22px; color: var(--rosa); }
+.lista-toque > button > .ic:last-child:not(:first-child) { width: 18px; height: 18px; color: var(--texto-fraco); }
+.lista-toque > button.perigo-linha, .lista-toque > button.perigo-linha > .ic { color: #ff8f9a; }
+.lista-toque .chave { width: 46px; height: 28px; border-radius: 14px; }
+.lista-toque .chave::after { top: 4px; left: 4px; width: 20px; height: 20px; }
+.lista-toque [aria-checked="true"] .chave { background: var(--meleca); }
+.lista-toque [aria-checked="true"] .chave::after { transform: translateX(18px); background: #1d2a08; }
+
+/* ---------- Chat ---------- */
+.cel .chat { position: absolute; inset: 0; z-index: 10; transform: translate3d(100%, 0, 0); visibility: hidden; transition: transform var(--vai), visibility 0s .24s; }
+.cel[data-tela="chat"] .chat, .cel.puxando .chat { visibility: visible; transition: transform var(--vai), visibility 0s; }
+.cel[data-tela="chat"] .chat { transform: none; }
+.cel.puxando .chat { transform: translate3d(var(--puxado, 0px), 0, 0); transition: none; box-shadow: -12px 0 30px #0008; }
+.cel .topo-chat { flex: none; height: calc(var(--topo) + var(--em-cima)); padding: var(--em-cima) 8px 0 4px; gap: 6px; font-size: 19px; }
+.cel .topo-chat #chat-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cel .topo-chat #bt-renomear-chat { min-width: 40px; opacity: .7; }
+.cel .topo-chat #bt-renomear-chat .ic { width: 17px; height: 17px; }
+.cel.em-call .topo-chat { margin-bottom: 52px; } /* lugar da faixa da call */
+.cel .mensagens { display: flex; flex-direction: column; padding: 10px 0 8px; overscroll-behavior: contain; touch-action: pan-y; }
+.cel .mensagens > .msg:first-child { margin-top: auto; } /* poucas mensagens ficam perto do dedo, embaixo */
+.cel .mensagens > * { flex: none; }
+.cel .msg { padding: 4px 14px; }
+.cel .msg:not(.agrupada) { margin-top: 12px; }
+.cel .msg-texto { font-size: 16px; line-height: 1.42; overflow-wrap: anywhere; }
+.cel .msg-topo b { font-size: 16px; }
+.cel .msg.segurando { background: #ffffff12; }
+.cel .msg-img { max-width: 100%; max-height: 46vh; border-radius: 14px; }
+.cel .figurinha { width: 140px; height: 140px; }
+.cel .msg-editando input { padding: 10px 12px; }
+.cel .digitando { padding: 0 16px; font-size: 13px; }
+.cel .form-msg { display: flex; flex-direction: column; padding: 4px 10px calc(10px + var(--em-baixo)); background: var(--fundo-3); }
+.cel.teclado .form-msg { padding-bottom: 8px; }
+.cel .caixa-msg { padding: 0; gap: 8px; border: 0; border-radius: 0; background: none; }
+.cel .caixa-msg .bt-icone { width: 44px; height: 44px; border-radius: 50%; }
+.cel #bt-anexo { background: var(--fundo-4); color: var(--texto); }
+.cel .caixa-msg textarea { padding: 10.5px 46px 10.5px 16px; background: var(--fundo-4); border-radius: 22px; max-height: 8em; }
+.cel .caixa-msg #bt-figurinhas { margin-left: -52px; background: none; }
+.cel .bt-enviar { background: var(--rosa); color: #2a0b1a; }
+.cel .caixa-msg:has(textarea:placeholder-shown) .bt-enviar { display: none; }
+.cel .caixa-msg:has(textarea:placeholder-shown) #bt-figurinhas { margin-right: 2px; }
+.cel .respondendo { margin: 0 0 8px; border-radius: 14px; padding: 2px 2px 2px 12px; font-size: 14px; }
+.cel .sugestoes-mencao { left: 10px; right: 10px; bottom: 100%; }
+.cel .sugestao { min-height: 46px; font-size: 16px; }
+.cel .painel-figs { order: 9; position: static; width: auto; height: min(44vh, 330px); max-height: none; margin-top: 10px; border: 0; border-radius: 18px; box-shadow: none; }
+.cel .painel-figs-topo { padding: 10px 14px 8px; }
+.cel .grade-figs { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.cel .fig-item .fig-apagar { display: none; }
+.cel .soltar-imagem { display: none; }
+
+/* ---------- Faixa da call (quando ela está diminuída) ---------- */
+.cel #painel-voz { position: fixed; z-index: 20; visibility: visible; left: 8px; right: 8px; bottom: calc(var(--barra) + 8px); display: flex; align-items: center; gap: 8px; padding: 7px 7px 7px 10px; border: 0; border-radius: 20px; background: #2c3520; box-shadow: 0 8px 22px #0008; }
+.cel #painel-voz[hidden] { display: none; }
+.cel #painel-voz .conectado { flex: 1; min-width: 0; min-height: 44px; gap: 10px; }
+.cel #painel-voz .conectado > .bt-icone, .cel #painel-voz > .linha-ruido, .cel #painel-voz > .aviso-ptt { display: none; }
+.cel .sinal-voz { width: 36px; height: 36px; border-radius: 46% 54% 58% 42% / 58% 50% 50% 42%; }
+.cel .conectado-textos b { font-size: 15px; }
+.cel .conectado-textos small { font-size: 13px; color: #c9d6ae; }
+.cel .controles { display: flex; gap: 6px; }
+.cel .controles button { display: none; position: relative; width: 44px; height: 44px; border-radius: 50%; background: #ffffff1a; transform: none; }
+.cel .controles button .ic { width: 21px; height: 21px; }
+.cel #bt-mic, .cel #bt-sair, .cel #bt-cam.ligado { display: grid; }
+.cel .controles button.ligado { background: var(--meleca); }
+.cel .controles button.desligado { background: #ff5d6c38; }
+.cel .controles button.perigo { background: var(--vermelho); }
+.cel .controles button:active { filter: brightness(1.25); }
+/* no chat ela encosta no topo, sem tampar as mensagens */
+.cel[data-tela="chat"] #painel-voz { top: calc(var(--topo) + var(--em-cima)); bottom: auto; left: 0; right: 0; border-radius: 0; padding: 4px 10px 4px 12px; box-shadow: none; }
+
+/* ---------- Call em tela cheia ---------- */
+.cel .area-video { position: absolute; inset: 0; z-index: 12; padding: 0; border: 0; transform: translate3d(0, 100%, 0); visibility: hidden; transition: transform var(--vai), visibility 0s .24s; }
+.cel[data-tela="call"] .area-video { transform: none; visibility: visible; transition: transform var(--vai), visibility 0s; }
+.topo-call { flex: none; display: flex; align-items: center; gap: 2px; height: calc(var(--topo) + var(--em-cima)); padding: var(--em-cima) 6px 0; color: #fff; }
+.topo-call .bt-icone { color: #fff; }
+.topo-call-textos { flex: 1; min-width: 0; display: grid; line-height: 1.15; padding-left: 4px; }
+.topo-call-textos b { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topo-call-textos small { font-size: 13px; color: var(--texto-fraco); }
+.cel .faixa-reels { margin: 0 10px 8px; font-size: 14px; }
+
+/* os quadros dividem a tela inteira, sem rolar, até 6 pessoas */
+.cel .grade { position: relative; padding: 0 10px 10px; margin-bottom: var(--doca); gap: 8px; grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); align-content: stretch; overflow: hidden; }
+.cel .grade[data-n="1"], .cel .grade[data-n="2"] { grid-template-columns: 1fr; }
+.cel .grade .tile.larga { grid-column: 1 / -1; }
+.cel .grade.muitos { grid-auto-rows: 158px; align-content: start; overflow-y: auto; }
+.cel .grade .tile { aspect-ratio: auto; height: auto; min-height: 0; border-radius: 22px; }
+.cel .tile { transition: none; }
+.cel .tile.falando { box-shadow: 0 0 0 2px var(--meleca); }
+.cel .tile.falando .avatar, .cel .truco-foto { animation: none !important; } /* o anel já mostra; pulsar sem parar gasta bateria */
+.cel .tile .avatar { width: 88px; height: 88px; font-size: 38px; }
+.cel .grade[data-n="4"] .avatar, .cel .grade[data-n="5"] .avatar, .cel .grade[data-n="6"] .avatar, .cel .grade.muitos .avatar { width: 72px; height: 72px; font-size: 31px; }
+.cel .rotulo { left: 8px; bottom: 8px; padding: 4px 10px; font-size: 14px; }
+.cel .tile .bt-vol-tile { display: none; } /* segurar o dedo na pessoa abre o cartão dela */
+.cel .grade[data-n="1"]::after { content: "Só você na sala por enquanto."; position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; color: var(--texto-fraco); font-size: 15px; pointer-events: none; }
+/* com alguém transmitindo a tela: ela em cima, a galera embaixo */
+.cel .grade.com-tela, .cel .principal.chat-recolhido .grade.com-tela { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(var(--telas, 1), auto); grid-auto-rows: minmax(104px, 1fr); overflow-y: auto; }
+.cel .grade.com-tela[data-n="1"] { grid-template-columns: 1fr; }
+.cel .grade.com-tela[data-n="2"], .cel .grade.com-tela[data-n="4"] { grid-template-columns: 1fr 1fr; }
+.cel .grade.com-tela .tile.tela { aspect-ratio: 16 / 9; border-radius: 16px; order: 0; }
+.cel .grade.com-tela .tile.pessoa, .cel .principal.chat-recolhido .grade.com-tela .tile.pessoa { height: auto; max-height: 200px; }
+.cel .grade.com-tela .tile .avatar { width: 60px; height: 60px; font-size: 26px; }
+.cel .grade.com-tela[data-n="1"]::after { content: none; }
+.cel .grade.com-tela .tile.larga { grid-column: auto; }
+.cel .grade.com-tela .tile.tela { grid-column: 1 / -1 !important; }
+.cel .acoes-tela { top: 6px; right: 6px; }
+.cel .acoes-tela button { width: 40px; height: 40px; padding: 0; font-size: 0; gap: 0; border-radius: 13px; }
+.cel .acoes-tela .ic { width: 20px; height: 20px; }
+.cel .info-tela { height: 28px; }
+.cel .vol-tela { right: 6px; bottom: 6px; padding: 0; border: 0; background: #000c; }
+.cel .vol-tela button { width: 40px; height: 40px; place-items: center; }
+.cel .vol-tela input { display: none; }
+.cel .tile:not(.foco) .info-tela, .cel .tile:not(.foco) .bt-qualidade-tela, .cel .tile:not(.foco) .vol-tela { display: none; } /* aparecem ao ampliar */
+
+/* um quadro ampliado (toque nele) */
+.cel.com-foco .area-video { background: #000; }
+.cel.com-foco .topo-call { position: absolute; left: 0; right: 0; top: 0; z-index: 5; background: linear-gradient(#000c, #0000); transition: opacity .18s; }
+.cel.com-foco .grade { display: block; margin: 0; padding: 0; overflow: hidden; }
+.cel.com-foco .grade .tile:not(.foco) { display: none; }
+.cel .grade .tile.foco { position: absolute; inset: 0; width: 100%; height: 100% !important; max-height: none !important; aspect-ratio: auto; border: 0; border-radius: 0; box-shadow: none; background: #000; touch-action: none; }
+.cel .tile.foco video { object-fit: contain; transform: translate(var(--zx, 0px), var(--zy, 0px)) scale(var(--zz, 1)); }
+.cel .tile.foco video.espelho { transform: scaleX(-1); }
+.cel .tile.foco .rotulo { bottom: calc(var(--doca) + 10px); transition: opacity .18s; }
+.cel .tile.foco .acoes-tela { top: calc(var(--topo) + var(--em-cima) + 6px); transition: opacity .18s; }
+.cel .tile.foco .vol-tela { bottom: calc(var(--doca) + 6px); transition: opacity .18s; }
+.cel.com-foco[data-tela="call"] #painel-voz { background: linear-gradient(#0000, #000d 45%); transition: opacity .18s; }
+.cel.com-foco.limpo .topo-call, .cel.com-foco.limpo[data-tela="call"] #painel-voz, .cel.limpo .tile.foco .rotulo, .cel.limpo .tile.foco .acoes-tela, .cel.limpo .tile.foco .vol-tela { opacity: 0; pointer-events: none; }
+
+/* botões da call */
+.cel[data-tela="call"] #painel-voz { left: 0; right: 0; bottom: 0; display: block; padding: 14px 16px calc(16px + var(--em-baixo)); border-radius: 28px 28px 0 0; background: var(--fundo-1); box-shadow: none; }
+.cel[data-tela="call"] #painel-voz[hidden] { display: none; }
+.cel[data-tela="call"] #painel-voz .conectado { display: none; }
+.cel[data-tela="call"] .controles { justify-content: space-between; max-width: 400px; margin: 0 auto; }
+.cel[data-tela="call"] .controles button { width: 56px; height: 56px; background: var(--fundo-4); }
+.cel[data-tela="call"] .controles button .ic { width: 25px; height: 25px; }
+.cel[data-tela="call"] #bt-cam, .cel[data-tela="call"] #bt-chat-call, .cel[data-tela="call"] #bt-mais { display: grid; }
+.cel[data-tela="call"] .controles button.ligado { background: var(--meleca); }
+.cel[data-tela="call"] .controles button.desligado { background: #ff5d6c33; }
+.cel[data-tela="call"] .controles button.perigo { background: var(--vermelho); }
+.cel .controles .conta { top: -3px; right: -4px; }
+
+/* ---------- Jogos ---------- */
+.cel.com-jogo { --doca: calc(68px + var(--em-baixo)); }
+.cel.com-jogo .topo-call, .cel.com-jogo .grade { display: none; }
+.cel .area-jogo { position: relative; flex: 1; min-height: 0; margin-bottom: var(--doca); }
+.cel .jogo-topo { flex: none; height: calc(48px + var(--em-cima)); padding: var(--em-cima) 4px 0; gap: 2px; background: var(--fundo-1); }
+.cel .jogo-topo .titulo { font-size: 19px; }
+.cel .jogo-topo > button.so-cel { display: inline-grid; padding: 0; background: none; color: var(--texto); }
+.cel .jogo-trilha, .cel #bt-cam-fotos, .cel #bt-jogo-cheia, .cel #bt-jogo-min, .cel #bt-jogo-fechar { display: none; } /* ficam nos três pontinhos */
+.cel .bt-jogo-voltar { top: calc(8px + var(--em-cima)); right: 58px; z-index: 6; }
+.cel.com-jogo[data-tela="call"] #painel-voz { padding: 9px 16px calc(9px + var(--em-baixo)); border-radius: 0; border-top: 1px solid #0008; }
+.cel.com-jogo[data-tela="call"] .controles button { width: 50px; height: 50px; }
+.cel.com-jogo[data-tela="call"] .controles button .ic { width: 23px; height: 23px; }
+/* corrida ou tela cheia: some tudo que não é jogo */
+.cel.so-jogo { --doca: 0px; }
+.cel.so-jogo[data-tela="call"] #painel-voz { display: none; }
+.cel.so-jogo .area-video { right: 0 !important; left: 0 !important; }
+.cel.so-jogo .jogo-topo { position: absolute; top: 0; right: 0; z-index: 7; width: auto; height: auto; padding: calc(6px + var(--em-cima)) calc(6px + env(safe-area-inset-right, 0px)) 0 0; background: none; border: 0; }
+.cel.so-jogo .jogo-topo > * { display: none; }
+.cel.so-jogo .jogo-topo > #bt-jogo-mais { display: inline-grid; border-radius: 50%; background: #1d1220aa; color: #fff; }
+
+/* ----- Bola Detetive ----- */
+.cel .det { flex-direction: column; gap: 10px; padding: 8px; }
+.cel .det-centro { order: 0; flex: none; gap: 8px; }
+.cel .det-lado { order: 1; width: auto; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cel .det-lado > .det-historico, .cel .det-lado > .det-legenda, .cel .det-lado > .det-placar-noite { grid-column: 1 / -1; }
+.cel .det-lado > .det-legenda { grid-template-columns: 1fr 1fr; font-size: 13px; }
+.cel .det-historico { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cel .det-historico .det-rotulo { margin: 0; }
+.cel .det-time { padding: 8px 10px; border-width: 2px; align-content: start; }
+.cel .det-time .av { width: 32px !important; height: 32px !important; font-size: 14px !important; }
+.cel .det-time-topo { font-size: 15px; }
+.cel .det-faltam { font-size: 24px; }
+.cel .det-barra { padding: 8px 10px; gap: 6px 10px; border-width: 2px; }
+.cel .det-vez { flex: 1; font-size: 17px; white-space: nowrap; }
+.cel .det-relogio-barra { display: none; }
+.cel .det-relogio b { min-width: 42px; }
+.cel .det-espera { font-size: 14px; }
+.cel .det-pista-atual { font-size: 18px; letter-spacing: 0; padding: 4px 10px; }
+.cel .det-dica { flex: 1; min-width: 150px; line-height: 1.25; }
+.cel .det-form-pista { min-width: 100%; }
+.cel .det-form-pista input, .cel .det-form-pista select { padding: 8px 10px; min-height: 44px; }
+.cel .det-form-pista .primario { padding: 8px 12px; }
+.cel .det-grade { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 56px; gap: 7px 6px; }
+.cel .det-carta { padding: 3px; border-radius: 11px; }
+.cel .det-palavra { font-size: 13px; line-height: 1.15; }
+.cel .det-carta.longa .det-palavra { font-size: 11px; }
+.cel .det-icone { width: 13px; height: 13px; top: 3px; right: 3px; }
+.cel .det-quem { bottom: 1px; }
+.cel .det-lobby { gap: 12px; }
+.cel .det-lobby h3, .cel .fut-caixa h3, .cel .kart-caixa h3, .cel .truco-caixa h3 { font-size: 24px; }
+.cel .det-colunas, .cel .fut-cols, .cel .truco-cols { gap: 8px; }
+.cel .det-coluna, .cel .fut-col, .cel .truco-col { padding: 10px; border-width: 2px; }
+.cel .det-coluna h4, .cel .fut-col h4, .cel .truco-col h4 { font-size: 17px; }
+.cel .bt-time { min-height: 44px; padding: 6px 8px; font-size: 14px; line-height: 1.2; }
+.cel .det-tempo { flex: 1 1 30%; min-height: 48px; }
+.cel .det-tempos .det-rotulo { width: 100%; }
+.cel .det-rotulo { text-transform: none; letter-spacing: 0; font-size: 13px; }
+.cel .det-acoes-lobby, .cel .kart-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cel .det-acoes-lobby button, .cel .kart-botoes button { padding: 10px 8px; font-size: 15px; min-height: 50px; line-height: 1.15; }
+
+/* ----- Fut dos Bola ----- */
+.cel .fut-barra { padding: 6px 10px; gap: 6px 10px; justify-content: center; }
+.cel .fut-pilha .av { width: 24px !important; height: 24px !important; font-size: 11px !important; }
+.cel .fut-gols { font-size: 24px; }
+.cel .fut-status { gap: 8px; }
+.cel .fut-prontos { display: none; } /* quem já está pronto ganha um anel verde na foto */
+.cel .fut-status .primario, .cel .fut-status .secundario { padding: 7px 14px; min-height: 40px; }
+.cel .fut-lobby, .cel .kart-painel, .cel .truco-lobby { padding: 8px; backdrop-filter: none; place-items: start center; }
+.cel .fut-caixa, .cel .kart-caixa, .cel .truco-caixa { padding: 14px 12px; border-width: 2px; border-radius: 20px; box-shadow: none; min-width: 0; }
+.cel .fut-regras { font-size: 14px; }
+.cel .fut-bt-poder { min-height: 44px; }
+
+/* ----- Bola Kart ----- */
+.cel .kart-caixa > * { min-width: 0; }
+.cel .kart-pistas { gap: 6px; }
+.cel .kart-pista { padding: 8px 4px; border-width: 2px; min-width: 0; }
+.cel .kart-pista canvas { width: 88px; height: 53px; }
+.cel .kart-pista b { font-size: 14px; line-height: 1.15; }
+.cel .kart-pista small { display: none; }
+.cel .kart-pilotos { grid-template-columns: 1fr 1fr; }
+.cel .kart-pilotos li { padding: 6px 8px; font-size: 14px; min-width: 0; }
+.cel .kart-pilotos li > span:last-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cel .kart-pilotos .kart-tag { display: none; }
+.cel .kart-amostra { width: 38px; height: 38px; }
+.cel .kart-controles { font-size: 14px; }
+.cel .kart-item-info { font-size: 13px; }
+.cel .kart-resultado li { grid-template-columns: 32px 34px 1fr auto; padding: 8px 10px; }
+.cel .kart-resultado .melhor { display: none; }
+/* na corrida */
+.cel .kart-hud-esq { left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(8px + var(--em-cima)); gap: 0; }
+.cel .kart-pos { font-size: 42px; }
+.cel .kart-pos small { font-size: 18px; }
+.cel .kart-volta { font-size: 17px; }
+.cel .kart-tempo { font-size: 14px; }
+.cel .kart-melhor, .cel .kart-vel { display: none; }
+.cel .kart-minimapa { left: 50%; top: calc(8px + var(--em-cima)); bottom: auto; width: 112px; transform: translateX(-50%); background: #1d122066; }
+.cel .kart-rank { top: calc(8px + var(--em-cima)); right: 10px; min-width: 0; padding: 4px; gap: 1px; background: #1d122077; }
+.cel.so-jogo .kart-rank { right: calc(58px + env(safe-area-inset-right, 0px)); }
+.cel .kart-rank li { gap: 5px; padding: 2px 5px; font-size: 14px; }
+.cel .kart-rank .av { width: 22px !important; height: 22px !important; font-size: 10px !important; }
+.cel .kart-rank li span:not(.av), .cel .kart-rank-cor { display: none; }
+.cel .kart-ajuda { bottom: auto; top: 58%; font-size: 15px; line-height: 1.35; width: 84%; max-width: 420px; padding: 10px 16px; border-radius: 16px; opacity: 1; background: #1d1220d9; }
+.cel .kart-centro { width: 94%; white-space: normal; line-height: 1.1; }
+.cel .kart-centro.contagem { font-size: 96px; }
+.cel .kart-centro.mensagem, .cel .kart-centro.contramao { font-size: 28px; }
+.cel .kart-centro.mensagem.pequena { font-size: 19px; }
+.cel .kart-alerta { width: max-content; max-width: 90%; font-size: 15px; }
+.kart-toque { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.kart-volante { --x: calc(84px + env(safe-area-inset-left, 0px)); --y: calc(100% - 70px); position: absolute; left: 0; bottom: 0; width: 50%; height: 64%; pointer-events: auto; touch-action: none; }
+.kart-volante::before { content: ""; position: absolute; left: var(--x); top: var(--y); width: 144px; height: 62px; margin: -31px 0 0 -72px; border-radius: 31px; background: #1d122066; border: 2px solid #ffffff40; }
+.kart-volante.usando::before { background: #1d122099; border-color: #ffffff80; }
+.kart-volante-bola { position: absolute; left: var(--x); top: var(--y); width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 47% 53% 58% 42% / 55% 48% 52% 45%; background: var(--rosa); box-shadow: 0 3px 10px #0007; }
+.kart-bt { position: absolute; display: grid; place-items: center; align-content: center; gap: 2px; padding: 0; border: 2px solid #ffffff40; border-radius: 50%; background: #1d122099; color: #fff; font-size: 12px; font-weight: 800; line-height: 1; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.kart-bt.apertado { background: var(--rosa); color: #2a0b1a; border-color: #fff; }
+.kart-bt.drift { right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(18px + var(--em-baixo)); width: 92px; height: 92px; background: #ff6fae73; }
+.kart-bt.drift .ic { width: 32px; height: 32px; }
+.kart-bt.freio { right: calc(30px + env(safe-area-inset-right, 0px)); bottom: calc(120px + var(--em-baixo)); width: 60px; height: 60px; }
+.kart-bt.freio .ic { width: 22px; height: 22px; }
+.kart-bt.voltar { left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(94px + var(--em-cima)); width: 40px; height: 40px; }
+.kart-bt.voltar .ic { width: 19px; height: 19px; }
+@media (hover: none) and (pointer: coarse) {
+  .kart-item { top: auto; left: auto; right: calc(116px + env(safe-area-inset-right, 0px)); bottom: calc(24px + var(--em-baixo)); transform: none; pointer-events: auto; touch-action: none; }
+  .kart-item-caixa { width: 76px; height: 76px; border-radius: 50%; }
+  .kart-item .kart-item-nome { position: absolute; bottom: 100%; width: max-content; margin-bottom: 4px; }
+}
+
+/* ----- Truco ----- */
+.cel .truco-topo { padding: 6px 10px; gap: 6px; flex-wrap: nowrap; border-bottom-width: 2px; }
+.cel .truco-placar { gap: 6px; }
+.cel .truco-lado { padding: 4px 8px; column-gap: 8px; }
+.cel .truco-tentos, .cel .truco-boas, .cel .truco-modo { display: none; }
+.cel .truco-pontos { grid-row: auto; font-size: 24px; }
+.cel .truco-time-nome { font-size: 15px; }
+.cel .truco-valor { font-size: 14px; white-space: nowrap; }
+.cel .truco-area { padding: 4px; }
+.cel .truco-log { display: none; }
+.cel .truco-mesa { min-height: 190px; }
+.cel .truco-pano { inset: 9% 9%; border-width: 9px; }
+.cel .truco-marca { width: 64px; height: 64px; }
+.cel .truco-marca-texto { font-size: 15px; letter-spacing: 1px; text-align: center; }
+.cel .truco-foto { width: 56px; height: 56px; }
+.cel .truco-foto .av { width: 50px !important; height: 50px !important; font-size: 21px !important; }
+.cel .truco-assento.vez .truco-tempo, .cel .truco-eu.vez .truco-tempo { -webkit-mask: radial-gradient(circle, transparent 28px, #000 29px); mask: radial-gradient(circle, transparent 28px, #000 29px); }
+.cel .truco-nome { font-size: 12px; max-width: 92px; padding: 1px 8px; }
+.cel .truco-selo { font-size: 10px; }
+.cel .truco-selo.ausente { top: 20px; }
+.cel .truco-leque { min-height: 0; }
+.cel .truco-leque .carta.pequena { --cw: 22px; margin-left: -13px; border-radius: 3px; }
+.cel .truco-leque .carta.pequena:first-child { margin-left: 0; }
+.cel .truco-assento.lado-esq .truco-leque { left: calc(50% + 24px); top: 10px; }
+.cel .truco-assento.lado-dir .truco-leque { right: calc(50% + 24px); top: 10px; }
+.cel .truco-assento.em-cima .truco-leque { left: calc(50% + 30px); top: 8px; }
+.cel .carta.na-mesa { --cw: 44px; }
+.cel .truco-balao { font-size: 15px; padding: 5px 10px; }
+.cel .truco-assento.lado-esq .truco-balao { left: 0; transform: none; animation: none; }
+.cel .truco-assento.lado-dir .truco-balao { left: auto; right: 0; transform: none; animation: none; }
+.cel .truco-assento.lado-esq .truco-balao::after { left: 28px; }
+.cel .truco-assento.lado-dir .truco-balao::after { left: auto; right: 20px; transform: none; }
+.cel .truco-pedido, .cel .truco-aviso { width: 78%; padding: 8px 12px; }
+.cel .truco-pedido b, .cel .truco-aviso b { font-size: 20px; }
+.cel .truco-rodape { flex: none; flex-wrap: wrap; min-height: 0; gap: 6px 14px; padding: 2px 10px 10px; }
+.cel .truco-eu { align-self: end; padding-bottom: 8px; }
+.cel .truco-minha-mao { padding-top: 12px; min-height: 128px; }
+.cel .carta.minha { --cw: 76px; margin: 0 -5px; }
+.cel .truco-controles { flex: 1 1 100%; max-width: none; min-width: 0; gap: 6px; }
+.cel .truco-meu-info { justify-content: center; gap: 6px; }
+.cel .truco-botoes { justify-content: center; }
+.cel .truco-bt { min-height: 42px; padding: 6px 13px; }
+.cel .truco-sinais-caixa { position: absolute; left: 10px; bottom: calc(100% - 30px); }
+.cel .truco-rodape { position: relative; }
+.cel .truco-sinais { width: min(300px, 88vw); }
+.cel .truco-sinal { min-height: 40px; font-size: 13px; }
+.cel .truco-ordem { justify-content: center; }
+
+/* ---------- Folhas que sobem de baixo ---------- */
+.sombra-cel { position: fixed; inset: 0; z-index: 45; background: #0a060cb8; animation: aparecer .16s; }
+@keyframes aparecer { from { opacity: 0; } }
+.folha, .cel .painel-soundboard, .cel .painel-volumes, .cel .cartao-usuario, .cel .painel-qualidade, .cel.musica-aberta #painel-musica {
+  position: fixed; z-index: 50; left: 0 !important; right: 0; top: auto !important; bottom: 0 !important; width: auto; max-width: 560px; margin: 0 auto; max-height: 86vh; max-height: 86dvh; overflow-y: auto; overscroll-behavior: contain;
+  padding: 26px 14px calc(16px + var(--em-baixo)); border: 0; border-radius: 28px 28px 0 0; background: var(--fundo-2); box-shadow: 0 -10px 40px #000a; animation: subir .22s cubic-bezier(.2, .8, .25, 1);
+}
+@keyframes subir { from { transform: translateY(60%); opacity: .4; } }
+.folha::before, .cel .painel-soundboard::before, .cel .painel-volumes::before, .cel .cartao-usuario::before, .cel .painel-qualidade::before, .cel.musica-aberta #painel-musica::before { content: ""; position: absolute; top: 10px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: #ffffff38; z-index: 2; }
+.folha-titulo { margin: 0 4px 12px; font-family: var(--fonte-titulo); font-weight: 600; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folha-trecho { margin: -8px 4px 12px; color: var(--texto-fraco); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folha .lista-toque:last-child { margin-bottom: 0; }
+.folha-atalhos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.folha-atalhos button { display: grid; justify-items: center; align-content: center; gap: 6px; height: 82px; padding: 0 2px; border: 0; border-radius: 18px; background: var(--fundo-3); font-size: 13px; font-weight: 700; color: var(--texto); }
+.folha-atalhos button .ic { width: 26px; height: 26px; color: var(--mostarda); }
+.folha-atalhos button.ligado { background: #ff6fae2b; }
+.folha-atalhos button:active { background: var(--fundo-4); }
+.folha input[type=range] { height: 44px; }
+.folha-volume { display: flex; align-items: center; gap: 12px; padding: 0 8px 4px; }
+.folha-volume .ic { width: 22px; height: 22px; color: var(--texto-fraco); }
+.cel .painel-soundboard, .cel .painel-volumes { gap: 12px; }
+.cel .painel-titulo { display: grid; gap: 2px; padding: 0 4px; }
+.cel .painel-titulo .titulo { font-size: 20px; }
+.cel .painel-volumes .painel-titulo .sub, .cel .painel-qualidade .sub { font-size: 14px; }
+.cel .som-bt { min-height: 54px; font-size: 15px; border-radius: 16px; padding: 8px 14px; }
+.cel .item-volume { padding: 10px 12px; border: 0; background: var(--fundo-3); border-radius: 18px; }
+.cel .linha-volume input[type=range] { height: 40px; }
+.cel .dica-vol { font-size: 13px; }
+.cel .cartao-usuario { padding: 0 0 calc(10px + var(--em-baixo)); }
+.cel .cartao-u-topo { padding: 34px 16px 14px; }
+.cel .cartao-u-nome { font-size: 24px; }
+.cel .cartao-u-estat > div { font-size: 16px; min-height: 34px; }
+.cel .modo-tela { padding: 12px 14px; }
+.cel .modo-tela b { font-size: 16px; }
+.cel .modo-tela small { font-size: 14px; }
+
+/* Bot de música: fechado ele continua "na tela", só invisível, para o som não parar */
+.cel #painel-musica { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1; opacity: 0; pointer-events: none; visibility: hidden; }
+.cel.musica-aberta #painel-musica { visibility: visible; opacity: 1; pointer-events: auto; z-index: 50; }
+.cel.musica-aberta .app { z-index: 46; }
+.cel.musica-aberta .app::after { content: ""; position: absolute; inset: 0; z-index: 45; background: #0a060cb8; animation: aparecer .16s; }
+.cel .musica-topo { pointer-events: none; padding: 0 4px 12px; color: var(--texto); font-size: 20px; }
+.cel .musica-topo b { font-family: var(--fonte-titulo); font-weight: 600; }
+.cel .musica-topo .ic { color: var(--mostarda); }
+.cel .musica-topo .seta { display: none; }
+.cel .musica-corpo, .cel .musica-corpo[hidden] { display: grid !important; gap: 12px; padding: 0; }
+.cel .musica-player { max-height: 32vh; border-radius: 16px; }
+.cel .musica-vazio { font-size: 15px; }
+.cel .musica-ativar { height: 50px; border-radius: 16px; }
+.cel .musica-titulo { font-size: 16px; }
+.cel .musica-titulo .quem { font-size: 13px; }
+.cel .musica-controles { gap: 8px; }
+.cel .musica-controles button { width: 48px; height: 48px; border-radius: 50%; }
+.cel .form-musica .primario { width: 48px; justify-content: center; border-radius: 14px; }
+.cel .musica-fila { max-height: 20vh; font-size: 15px; }
+.cel .musica-fila li { padding: 4px 0; }
+.cel .musica-fila li button { min-width: 40px; min-height: 40px; }
+
+/* ---------- Janelas (configurações, perfil, jogos) ---------- */
+.cel dialog { width: 100%; max-width: 560px; max-height: none; margin: auto auto 0; }
+.cel dialog .cartao { width: 100%; max-height: 92vh; max-height: 92dvh; padding: 22px 16px calc(16px + var(--em-baixo)); border: 0; border-radius: 28px 28px 0 0; background: var(--fundo-2); overscroll-behavior: contain; }
+.cel dialog[open] .cartao { animation: subir .22s cubic-bezier(.2, .8, .25, 1); }
+.cel dialog .cartao h2 { font-size: 23px; min-height: 36px; padding-right: 44px; justify-content: flex-start; text-align: left; }
+.cel .cartao label { text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 700; }
+.cel .cartao label.linha { min-height: 44px; font-size: 16px; gap: 14px; }
+.cel .cartao input[type=checkbox] { width: 22px; height: 22px; transform: none; flex: none; }
+.cel .cartao select, .cel .cartao input:not([type=checkbox], [type=range]) { min-height: 48px; }
+.cel .config-grade { grid-template-columns: 1fr; gap: 14px; }
+.cel dialog .cartao > button:last-child { position: sticky; top: -8px; order: -1; z-index: 3; justify-self: end; width: 44px; height: 44px; margin: -8px -6px -54px; padding: 0; border-radius: 50%; background: var(--fundo-4); color: var(--texto); box-shadow: none; font-size: 0; }
+.cel dialog .cartao > button:last-child::before { content: ""; width: 20px; height: 20px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / contain no-repeat; }
+.cel .abas { display: none; } /* cada parte já tem a sua linha na tela "Você" */
+.cel .aba-conteudo::before { content: attr(data-titulo); min-height: 36px; padding-right: 44px; font: 700 23px/1.3 var(--fonte-titulo); }
+.cel .perfil-topo { gap: 16px; }
+.cel .av-120 { width: 88px; height: 88px; font-size: 36px; }
+.cel .perfil-info h2 { font-size: 24px; }
+.cel .perfil-botoes .mini { min-height: 42px; }
+.cel .chip { min-height: 40px; font-size: 14px; }
+.cel .lista-ranking { max-height: none; }
+.cel .lista-jogos { grid-template-columns: 1fr; gap: 10px; }
+.cel .cartao-jogo { grid-template-columns: 62px 1fr; justify-items: start; text-align: left; column-gap: 14px; padding: 12px; border-width: 2px; }
+.cel .cartao-jogo .icone-jogo { grid-row: span 3; }
+.cel .cartao-jogo small { font-size: 14px; }
+
+/* ---------- Avisos ---------- */
+.cel .avisos { top: calc(8px + var(--em-cima)); bottom: auto; left: 10px; right: 10px; transform: none; justify-items: stretch; }
+.cel .avisos { justify-items: center; gap: 6px; }
+.cel .aviso { max-width: 100%; border-radius: 18px; padding: 9px 14px; font-size: 14px; line-height: 1.3; animation: descer .2s ease-out; }
+.cel .aviso.saindo { transform: translateY(-8px); }
+@keyframes descer { from { transform: translateY(-16px); opacity: 0; } }
+
+/* ---------- Entrar / criar conta ---------- */
+.cel .login { position: fixed; inset: 0 0 auto; height: var(--alto, 100dvh); padding: 16px 0; }
+.cel .cartao-login { padding: 24px 20px; gap: 12px; }
+.cel .cartao-login h1 { font-size: 34px; }
+.cel .cartao-login .logo-moldura { width: 112px; height: 112px; }
+.cel .cartao-login label { text-transform: none; letter-spacing: 0; font-size: 15px; font-weight: 700; }
+.cel .cartao-login input { min-height: 50px; }
+.cel .cartao-login .primario, .cel .cartao-login .secundario { min-height: 50px; }
+.cel.teclado .cartao-login .logo-moldura { display: none; }
+
+/* ---------- Celular deitado ---------- */
+@media (orientation: landscape) and (max-height: 560px) {
+  .cel { --topo: 48px; }
+  .cel[data-tela="call"] #painel-voz { top: 0; left: auto; width: calc(78px + env(safe-area-inset-right, 0px)); padding: 10px 0; border-radius: 0; display: grid; align-items: center; justify-items: center; }
+  .cel[data-tela="call"] .controles { flex-direction: column; justify-content: space-between; height: 100%; max-height: 330px; margin: auto 0; }
+  .cel[data-tela="call"] .controles button { width: 52px; height: 52px; }
+  .cel .area-video { right: calc(78px + env(safe-area-inset-right, 0px)); left: env(safe-area-inset-left, 0px); }
+  .cel.com-foco .area-video { right: 0; left: 0; }
+  .cel.com-foco .topo-call { right: 78px; }
+  .cel.com-foco[data-tela="call"] #painel-voz { background: linear-gradient(90deg, #0000, #000c 60%); }
+  .cel .grade { margin-bottom: 0; grid-auto-flow: row; }
+  .cel .grade[data-n="2"], .cel .grade[data-n="4"] { grid-template-columns: 1fr 1fr; }
+  .cel .grade[data-n="3"], .cel .grade[data-n="5"], .cel .grade[data-n="6"], .cel .grade.muitos { grid-template-columns: 1fr 1fr 1fr; }
+  .cel .grade .tile.larga { grid-column: auto; }
+  .cel .grade.com-tela, .cel .grade.com-tela[data-n], .cel .principal.chat-recolhido .grade.com-tela { grid-template-columns: 1fr 160px; grid-template-rows: repeat(var(--pessoas, 1), minmax(76px, 1fr)); grid-auto-rows: 0; }
+  .cel .grade.com-tela .tile.tela { position: sticky; top: 0; grid-column: 1 !important; grid-row: 1 / -1; aspect-ratio: auto; width: 100%; height: calc(var(--alto, 100dvh) - var(--topo) - 10px); }
+  .cel .grade.com-tela .tile.pessoa { grid-column: 2 !important; max-height: none !important; }
+  .cel .tile.foco .rotulo, .cel .tile.foco .vol-tela { bottom: 10px; }
+  .cel .tile.foco .acoes-tela, .cel .tile.foco .vol-tela { right: 88px; }
+  /* jogos deitados */
+  .cel.com-jogo { --doca: 0px; }
+  .cel.com-jogo[data-tela="call"] #painel-voz { padding: 8px 0; }
+  .cel .jogo-topo { height: 40px; }
+  .cel .det { flex-direction: row; }
+  .cel .det-centro { flex: 1; order: 1; }
+  .cel .det-lado { order: 0; width: 158px; grid-template-columns: 1fr; }
+  .cel .det-lado > .det-legenda { grid-template-columns: 1fr; }
+  .cel .det-grade { grid-template-columns: repeat(6, 1fr); grid-auto-rows: 46px; }
+  .cel .det-colunas .det-botoes { grid-template-columns: 1fr 1fr; }
+  .cel .fut-barra { flex-wrap: nowrap; justify-content: space-between; padding: 3px 10px; }
+  .cel .fut-status { flex-wrap: nowrap; }
+  .cel .truco { display: grid; grid-template: auto 1fr / 1fr minmax(290px, 44%); }
+  .cel .truco-topo { grid-column: 1 / -1; padding: 3px 10px; }
+  .cel .truco-mesa { min-height: 0; }
+  .cel .truco-pano { inset: 6% 14%; }
+  .cel .truco-rodape { align-content: center; }
+  .cel .truco-minha-mao { min-height: 112px; }
+  .cel .carta.minha { --cw: 66px; }
+  .cel .truco-sinais-caixa { bottom: auto; left: auto; right: 10px; top: 0; }
+  .cel .truco-sinais { bottom: auto; top: calc(100% + 6px); left: auto; right: 0; }
+  .cel .truco-bt { min-height: 38px; padding: 4px 11px; }
+  .cel .kart-pista canvas { width: 110px; height: 66px; }
+}
+
+/* celular de verdade: sem teclado para o "aperte para falar", e o navegador não transmite a tela */
+@media (hover: none) and (pointer: coarse) { .so-teclado { display: none !important; } }
+.sem-tela .so-tela { display: none !important; }
+
+/* dedo não "passa por cima": tira o que só aparecia com o mouse */
+@media (hover: none) {
+  .msg:hover { background: none; }
+  .msg:hover .msg-acoes { display: none; }
+  .canal:hover, .na-sala li:hover, .lista-pessoas li:hover { background: none; }
+  .canal.ativo:hover { background: var(--fundo-3); }
+  .fig-item:hover { border-color: transparent; transform: none; }
+  .tile:hover .vol-tela { border-color: var(--borda); }
+}
