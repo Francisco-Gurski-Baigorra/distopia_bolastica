@@ -25,6 +25,7 @@ const envioTela = {
   tetoAte: 0,             // quando tentar subir de novo
   tetoEspera: 45000,
   trocouEm: 0,
+  vezesPesou: 0,
 };
 
 // ================= Preferências (valem para quando você transmite) =================
@@ -60,6 +61,9 @@ async function iniciarEnvioTela(reels) {
     tetoPc: Infinity, tetoAte: 0, tetoEspera: 45000, trocouEm: performance.now(),
   });
   envioTela.ruins.clear();
+  // Os formatos mais nítidos já pesaram neste computador esta semana: começa direto num leve e tenta de novo daqui a pouco
+  envioTela.vezesPesou = 0;
+  if (Date.now() - Number(guardar.get('tela-pesou') || 0) < 7 * 86400000) for (const f of FORMATOS_PESADOS) envioTela.ruins.set('nitidez ' + f, performance.now() + 15 * 60000);
   envioTela.modo = envioTela.escolha === 'fluidez' ? 'fluidez' : 'nitidez';
   marcarTipoTela(video);
   if (envioTela.escolha !== 'auto') return;
@@ -128,6 +132,7 @@ async function aplicarCapturaTela() {
 
 // ================= Formato do vídeo =================
 // AV1 foi feito pensando também em telas: letra nítida gastando muito pouca internet.
+const FORMATOS_PESADOS = ['video/AV1', 'video/VP9']; // quando é o processador que faz
 function ordemFormatos() {
   const base = envioTela.modo === 'nitidez'
     ? ['video/AV1', 'video/VP9', 'video/VP8', 'video/H264']
@@ -182,7 +187,9 @@ function precisaKbps(altura, formato) {
   const porSegundo = quadros > 30 ? 45 : quadros; // 60 quadros não gasta o dobro: um é quase igual ao outro
   return altura * altura * proporcaoTela() * porSegundo * porPonto / 1000;
 }
-const quantosAssistem = () => Math.max(1, [...pares.values()].filter((p) => p.tela).length);
+// (quem está com o Distopia minimizado ou atrás de um jogo não conta: para ele nada é feito nem enviado)
+const olhando = (p) => !!p.tela && p.vejo?.tela !== 0;
+const quantosAssistem = () => Math.max(1, [...pares.values()].filter(olhando).length);
 // Cada amigo assistindo é uma cópia a mais para o computador fazer. Com muita gente, 720p para não
 // pesar no jogo de quem transmite (se a placa de vídeo faz o trabalho, não precisa).
 function tetoTela(q) {
@@ -362,9 +369,11 @@ function trocarFormato(par) {
 }
 function reprovarFormato(formato, pesou) {
   console.warn(`Tela: ${formato} ${pesou ? 'pesou demais' : 'não funcionou'} (${envioTela.modo}), trocando.`);
-  const ate = pesou ? performance.now() + 180000 : Infinity;
+  // cada vez que pesa, espera o dobro para tentar de novo (senão a tela engasgaria de 3 em 3 minutos)
+  const ate = pesou ? performance.now() + Math.min(180000 * 2 ** envioTela.vezesPesou++, 3600000) : Infinity;
+  if (pesou) guardar.set('tela-pesou', String(Date.now()));
   // se o AV1 pesou, o VP9 também pesaria: vai direto para um mais leve
-  for (const f of pesou ? ['video/AV1', 'video/VP9'] : [formato]) envioTela.ruins.set(envioTela.modo + ' ' + f, ate);
+  for (const f of pesou ? FORMATOS_PESADOS : [formato]) envioTela.ruins.set(envioTela.modo + ' ' + f, ate);
   for (const par of pares.values()) if (par.tela) Object.assign(par.tela, { trocando: 0, tentativas: 0, pesados: 0, parados: 0 });
   trocarSemTravar();
 }
@@ -569,28 +578,31 @@ function decidirModoTela(agora) {
 // ================= Câmera mais leve enquanto você transmite a tela =================
 // A câmera aparece pequena quando tem tela: vai em 360p e sobra internet para a tela.
 // (também vai leve quando a conexão passa pela ponte do servidor)
-// Quem assiste no celular recebe na medida do quadro que está vendo, e nada quando a call não está na frente.
+// Cada amigo recebe na medida do quadro que está vendo, e nada quando a call não está na frente dele (ver oQueVejo, em celular.js).
 const noCelular = (par) => !!usuarios.find((u) => u.id === par?.id)?.celular;
-const KBPS_CAMERA = { 720: 2500, 540: 1100, 360: 450 };
+const KBPS_CAMERA = { 720: 2500, 540: 1100, 360: 450, 180: 170 };
 function ajustarCamera(par) {
   const track = camStream && camStream.getVideoTracks()[0];
   const sender = track && par.envios.get(track);
   if (par.camSender !== sender) {
-    par.camSender = sender; par.camAjuste = '720|1'; par.camTeto = 540; par.camPulo = 0; par.camEspera = 2000; // ligou a câmera agora
+    par.camSender = sender; par.camAjuste = '720|2500|1'; par.camTeto = 540; par.camPulo = 0; par.camEspera = 2000; // ligou a câmera agora
     if (sender) for (const ms of [600, 1000, 1500]) setTimeout(medirCamera, ms, par);
   }
   if (!sender) return;
   const pequena = envioTela.ativo || par.pelaPonte || (soDedo && pares.size > 2) || par.vejo?.cam === 1;
-  const altura = Math.min(par.camTeto, pequena ? 360 : soDedo || noCelular(par) ? 540 : 720);
+  const altura = par.vejo?.mini ? 180 : Math.min(par.camTeto, pequena ? 360 : soDedo || noCelular(par) ? 540 : 720);
   const ativa = par.vejo?.cam !== 0;
-  const ajuste = altura + '|' + (ativa ? 1 : 0);
+  // quadro pequeno no computador de um amigo: menos pontos, mas com capricho (se a sua internet está livre)
+  const kbps = altura === 360 && !envioTela.ativo && !par.pelaPonte && !soDedo && !noCelular(par) ? 750 : KBPS_CAMERA[altura];
+  const ajuste = [altura, kbps, ativa ? 1 : 0].join('|');
   if (par.camAjuste === ajuste) return;
   const p = sender.getParameters();
   const e = p.encodings && p.encodings[0];
   if (!e) return;
   const { width: w = 1280, height: h = 720 } = track.getSettings();
   e.scaleResolutionDownBy = Math.max(1, Math.min(w, h) / altura);
-  e.maxBitrate = KBPS_CAMERA[altura] * 1000;
+  e.maxBitrate = kbps * 1000;
+  if (altura === 180) e.maxFramerate = 20; else delete e.maxFramerate; // nas fotinhas dos jogos ela é copiada 20 vezes por segundo
   e.active = ativa;
   par.camAjuste = ajuste;
   par.camDesde = performance.now();
@@ -627,14 +639,15 @@ async function medirCamera(par) {
   p.degradationPreference = p.degradationPreference === 'balanced' ? 'maintain-framerate' : 'balanced';
   par.camSender.setParameters(p).catch(() => {});
 }
-// O celular de um amigo avisou o que está na tela dele: { cam: 0 nada, 1 pequena, 2 grande; tela: 0 ou 1 }
+// Um amigo avisou o que está na tela dele: { cam: 0 nada, 1 pequena, 2 grande; mini: do tamanho de uma foto; tela: 0 ou 1 }
 function receberVejo(de, v) {
   const par = pares.get(de);
   if (!par || !v || typeof v !== 'object') return;
   const antes = par.vejo;
-  par.vejo = { cam: [0, 1].includes(v.cam) ? v.cam : 2, tela: v.tela === 0 ? 0 : 1 };
+  par.vejo = { cam: [0, 1].includes(v.cam) ? v.cam : 2, mini: v.cam === 1 && !!v.mini, tela: v.tela === 0 ? 0 : 1 };
   ajustarCamera(par);
-  if (par.tela && antes?.tela !== par.vejo.tela) aplicarEnvioTela(par);
+  // mudou quantos estão olhando: a internet que sobrou (ou faltou) é dividida de novo entre eles
+  if (par.tela && (antes?.tela ?? 1) !== par.vejo.tela) { for (const p of pares.values()) aplicarEnvioTela(p); desenharPainelQualidade(); }
 }
 
 // ================= O que está chegando (para quem assiste) =================
@@ -732,7 +745,7 @@ function atualizarInfoTela(id) {
 }
 // o pior caso entre as pessoas que estão assistindo
 function limiteDoEnvio() {
-  const l = [...pares.values()].map((p) => p.tela && p.tela.limite).filter(Boolean);
+  const l = [...pares.values()].map((p) => olhando(p) && p.tela.limite).filter(Boolean);
   return l.includes('internet') ? 'internet' : l[0] || null;
 }
 
@@ -806,7 +819,8 @@ const nomeFormato = (m) => (m || '').replace('video/', '');
 const emMega = (kbps) => (kbps < 100 ? 'menos de 0,1 Mbps' : emMegaExato(kbps));
 const emMegaExato = (kbps) => (kbps / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' Mbps';
 function resumoDoEnvio() {
-  const l = [...pares.values()].filter((p) => p.tela && p.tela.alturaEnviada);
+  const l = [...pares.values()].filter((p) => olhando(p) && p.tela.alturaEnviada);
+  if (pares.size && ![...pares.values()].some(olhando)) return 'Ninguém está com a sua tela na frente agora, então ela está descansando. Volta sozinha quando alguém olhar.';
   if (!l.length) return pares.size ? 'Começando a enviar...' : 'Ninguém está assistindo ainda.';
   const q = l.reduce((a, b) => (b.tela.alturaEnviada < a.tela.alturaEnviada ? b : a)).tela;
   const partes = [`Enviando em ${q.larguraEnviada}x${q.alturaEnviada} (${nomeFormato(q.formato)}) para ${l.length} ${l.length === 1 ? 'pessoa' : 'pessoas'}.`];

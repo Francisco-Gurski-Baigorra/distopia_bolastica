@@ -2,6 +2,7 @@
 // A janela do link (2-abrir-para-amigos) anota aqui o endereço que está funcionando,
 // e a janela do servidor (1-iniciar) mostra ele também.
 // O arquivo fica na pasta temporária do computador, longe dos seus dados.
+// Quando quem abriu foi o programa do PC, o link também vai direto para ele.
 
 const fs = require('fs');
 const os = require('os');
@@ -15,11 +16,15 @@ function desenhar({ titulo, url, avisos = [] }) {
   return ['', linha, `   ${titulo}`, '', `      ${url}`, '', ...avisos.map((a) => `   ${a}`), linha, ''].join('\n');
 }
 
+const avisarPrograma = (link) => { try { process.parentPort?.postMessage({ link }); } catch { /* o programa já fechou */ } };
+
 function anotar(link) {
+  avisarPrograma(link);
   try { fs.writeFileSync(ARQUIVO, JSON.stringify({ ...link, pid: process.pid, quando: Date.now() })); } catch { /* só não repete na outra janela */ }
 }
 
 function apagar() {
+  avisarPrograma(null);
   try { if (JSON.parse(fs.readFileSync(ARQUIVO, 'utf8')).pid === process.pid) fs.unlinkSync(ARQUIVO); } catch { /* já não existe */ }
 }
 

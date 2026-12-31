@@ -26,7 +26,7 @@ MODULOS_JOGO.kart = (() => {
   const perigos = new Map();   // id -> poça de gosma / nuvem de pum
   const projeteis = new Map(); // id -> bola de meleca
   let efeitos = [];            // explosões e respingos
-  let caixas = [];
+  let caixas = [], malhaCaixas = null, molde = null;
   let turbos = [];
   const teclas = {};
   let ultimoEnvio = 0, ultimoT = 0, mensagem = { texto: '', ate: 0, classe: '' };
@@ -35,10 +35,14 @@ MODULOS_JOGO.kart = (() => {
   const cacheBotsUrl = new Map();
   const toque = soDedo; // celular e tablet: controles na tela (o kart acelera sozinho)
   let eixo = null, controles = null, leve = 1, quadrosLentos = 0, ultimoHud = 0;
+  let hz = 60, marcas = [], pulados = 0, geoCor = null, geoPreto = null, mmFundo = null;
+  const desenhosPista = new Map();
 
   // ---------- Montagem ----------
   function montar(el) {
     montado = true;
+    marcas = []; pulados = quadrosLentos = 0;
+    if (!toque) leve = 1;
     raiz = criarEl('div', 'kart');
     palco = criarEl('div', 'kart-palco');
     hud = criarEl('div', 'kart-hud');
@@ -161,12 +165,22 @@ MODULOS_JOGO.kart = (() => {
     naCorrida = ligar;
     window.Cel?.soJogo(ligar);
   }
-  // celular fraco: se os quadros demoram, desenha com menos pontos em vez de travar
+  // aparelho fraco (celular ou computador sem placa de vídeo): se os quadros demoram, desenha com menos pontos em vez de travar
   function medirPeso(dt) {
-    if (!toque || dt <= 0) return;
-    quadrosLentos = Math.max(0, quadrosLentos + (dt > 1 / 32 ? 1 : -0.5));
-    if (quadrosLentos > 45 && leve > 0.55) { quadrosLentos = 0; leve = Math.max(0.55, leve * 0.78); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * leve); redimensionar(); }
+    if (dt <= 0) return;
+    quadrosLentos = Math.max(0, quadrosLentos + (dt > (toque ? 1 / 32 : 1 / 42) ? 1 : -0.5));
+    if (quadrosLentos > (toque ? 45 : 70) && leve > 0.55) { quadrosLentos = 0; leve = Math.max(0.55, leve * 0.78); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5) * leve); redimensionar(); }
   }
+  // Quantas voltas do monitor cada quadro ocupa. Num monitor de 144 Hz, desenhar 72 já fica liso e a placa de vídeo
+  // trabalha a metade (sobra para a call e para a tela que você transmite). Sem corrida, uns 30 por segundo bastam.
+  function medirMonitor(agora) {
+    marcas.push(agora);
+    if (marcas.length < 45) return;
+    const passos = marcas.slice(1).map((t, i) => t - marcas[i]).sort((a, b) => a - b);
+    hz = 1000 / Math.max(2, passos[passos.length >> 2]); // (o ritmo dos quadros que não atrasaram)
+    marcas = [];
+  }
+  const voltasPorQuadro = (correndo) => Math.max(1, Math.round(hz / (correndo ? 75 : 30)));
 
   // ---------- Cena 3D ----------
   function iniciarCena() {
@@ -225,7 +239,7 @@ MODULOS_JOGO.kart = (() => {
 
   function descartar(obj) {
     obj.traverse((o) => {
-      if (o.geometry) o.geometry.dispose();
+      if (o.geometry && !o.geometry.userData.deTodos) o.geometry.dispose();
       const mats = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : [];
       for (const m of mats) {
         if (m.map && m.map !== texFaisca) m.map.dispose();
@@ -241,7 +255,7 @@ MODULOS_JOGO.kart = (() => {
     perigos.clear();
     pistaId = id;
     pista = PK.montarPista(id);
-    mmCache = null;
+    mmCache = mmFundo = null;
     const tema = pista.def.tema;
     const N = pista.N, L = pista.largura, A = pista.amostras;
     grupoPista = new THREE.Group();
@@ -336,18 +350,15 @@ MODULOS_JOGO.kart = (() => {
       g.fillStyle = '#fff'; g.font = '700 44px Fredoka, Nunito, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 32, 35);
     });
     const matCaixa = new THREE.MeshLambertMaterial({ map: texCaixa, transparent: true, opacity: 0.92 });
-    const geoCaixa = new THREE.BoxGeometry(1.8, 1.8, 1.8);
     caixas = [];
     pista.caixas.forEach((ci) => {
       const a = A[ci];
-      for (const off of OFFSETS_CAIXA) {
-        const m = new THREE.Mesh(geoCaixa, matCaixa);
-        const x = a.x + a.nx * off, z = a.z + a.nz * off;
-        m.position.set(x, 1.4, z);
-        grupoPista.add(m);
-        caixas.push({ x, z, malha: m, voltaEm: 0 });
-      }
+      for (const off of OFFSETS_CAIXA) caixas.push({ x: a.x + a.nx * off, z: a.z + a.nz * off, visivel: true, voltaEm: 0 });
     });
+    // (todas juntas numa malha só: para a placa de vídeo é uma peça, não uma para cada caixa)
+    malhaCaixas = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 1.8, 1.8), matCaixa, caixas.length);
+    malhaCaixas.frustumCulled = false;
+    grupoPista.add(malhaCaixas);
 
     decorar(tema.decoracao);
   }
@@ -518,27 +529,45 @@ MODULOS_JOGO.kart = (() => {
     return tex;
   }
 
+  // Junta várias formas numa só (cada malha a menos é um pedido a menos para a placa de vídeo, em todos os quadros)
+  function juntar(formas) { // [[forma, x, y, z, giro]]
+    const pos = [], nor = [], idx = [];
+    const m = new THREE.Matrix4(), n = new THREE.Matrix3(), v = new THREE.Vector3();
+    for (const [f, x, y, z, giro] of formas) {
+      m.makeRotationZ(giro || 0).setPosition(x, y, z);
+      n.getNormalMatrix(m);
+      const antes = pos.length / 3, P = f.attributes.position, N = f.attributes.normal;
+      for (let i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i).applyMatrix4(m); pos.push(v.x, v.y, v.z);
+        v.fromBufferAttribute(N, i).applyMatrix3(n).normalize(); nor.push(v.x, v.y, v.z);
+      }
+      for (const k of f.index.array) idx.push(antes + k);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    g.userData.deTodos = true; // todos os karts usam a mesma
+    return g;
+  }
+  function formasDoKart() {
+    if (geoCor) return;
+    geoCor = juntar([[new THREE.BoxGeometry(2.4, 0.5, 3.6), 0, 0.6, 0], [new THREE.BoxGeometry(1.8, 0.4, 1.2), 0, 0.7, 2.1]]); // base e bico
+    const roda = new THREE.CylinderGeometry(0.5, 0.5, 0.45, 12);
+    geoPreto = juntar([
+      [new THREE.BoxGeometry(1.3, 0.9, 0.5), 0, 1.2, -0.9], [new THREE.BoxGeometry(2.6, 0.15, 0.7), 0, 1.5, -1.9], // banco e aerofólio
+      ...[[-1.3, 1.25], [1.3, 1.25], [-1.3, -1.25], [1.3, -1.25]].map(([x, z]) => [roda, x, 0.5, z, Math.PI / 2]),
+    ]);
+  }
+
   function criarKart(nome, corHex, ehBot) {
     const grupo = new THREE.Group();
     const corpo = new THREE.Group();
-    const matCor = new THREE.MeshLambertMaterial({ color: corHex });
-    const matPreto = new THREE.MeshLambertMaterial({ color: '#1d1820' });
-    const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.5, 3.6), matCor);
-    base.position.y = 0.6;
-    const bico = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.4, 1.2), matCor);
-    bico.position.set(0, 0.7, 2.1);
-    const banco = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 0.5), matPreto);
-    banco.position.set(0, 1.2, -0.9);
-    const aerofolio = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 0.7), matPreto);
-    aerofolio.position.set(0, 1.5, -1.9);
-    corpo.add(base, bico, banco, aerofolio);
-    const geoRoda = new THREE.CylinderGeometry(0.5, 0.5, 0.45, 12);
-    for (const [x, z] of [[-1.3, 1.25], [1.3, 1.25], [-1.3, -1.25], [1.3, -1.25]]) {
-      const r = new THREE.Mesh(geoRoda, matPreto);
-      r.rotation.z = Math.PI / 2;
-      r.position.set(x, 0.5, z);
-      corpo.add(r);
-    }
+    formasDoKart();
+    corpo.add(
+      new THREE.Mesh(geoCor, new THREE.MeshLambertMaterial({ color: corHex })),
+      new THREE.Mesh(geoPreto, new THREE.MeshLambertMaterial({ color: '#1d1820' })),
+    );
     // cabeça com a foto de perfil (ou carinha de robô)
     const cabeca = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaCabeca(nome, ehBot, corHex) }));
     cabeca.scale.set(1.9, 1.9, 1);
@@ -607,7 +636,7 @@ MODULOS_JOGO.kart = (() => {
       turboAte: 0, rodandoAte: 0, lentoAte: 0, escudoAte: 0, terminou: false, giro: 0, dist: 0, lateral: 0,
       drift: 0, carga: 0, inclinacao: 0, contramaoDesde: 0, inicioVolta: e.inicio, melhor: null, ultimaVolta: null,
     });
-    for (const cx of caixas) { cx.voltaEm = 0; cx.malha.visible = true; }
+    for (const cx of caixas) { cx.voltaEm = 0; cx.visivel = true; }
   }
 
   // ---------- Estado do servidor ----------
@@ -735,7 +764,7 @@ MODULOS_JOGO.kart = (() => {
     const cx = caixas[c];
     if (!cx) return;
     cx.voltaEm = Math.max(cx.voltaEm, ate);
-    cx.malha.visible = false;
+    cx.visivel = false;
   }
 
   function adicionarPerigo(p) {
@@ -882,7 +911,9 @@ MODULOS_JOGO.kart = (() => {
   }
 
   function desenhoPista(id, w, h, cor) {
+    if (desenhosPista.has(id)) return desenhosPista.get(id); // (o lobby é refeito a cada clique de alguém)
     const c = document.createElement('canvas');
+    desenhosPista.set(id, c);
     c.width = w; c.height = h;
     const g = c.getContext('2d');
     const A = PK.montarPista(id).amostras;
@@ -1208,7 +1239,7 @@ MODULOS_JOGO.kart = (() => {
       if (c.voltaEm > agora) return;
       if ((c.x - m.x) ** 2 + (c.z - m.z) ** 2 < 2.7 ** 2) {
         c.voltaEm = agora + 5000;
-        c.malha.visible = false;
+        c.visivel = false;
         acaoJogo('caixa', { c: k });
         if (!m.item && !m.roleta) {
           m.roleta = { ate: agora + 1100, final: sortearItemLocal(), prox: 0 };
@@ -1274,9 +1305,12 @@ MODULOS_JOGO.kart = (() => {
   function quadro(agora) {
     raf = requestAnimationFrame(quadro);
     if (!renderer || !e || !pista) return;
+    const correndo = e.fase === 'contagem' || e.fase === 'corrida';
+    medirMonitor(agora);
+    if (++pulados < voltasPorQuadro(correndo)) return;
+    pulados = 0;
     const dt = Math.min(0.05, (agora - ultimoT) / 1000);
     ultimoT = agora;
-    const correndo = e.fase === 'contagem' || e.fase === 'corrida';
     const estavaVendo = aVista;
     aVista = jogoVisivel();
     if (aVista && !estavaVendo && naCorrida) window.Cel?.soJogo(true); // voltou do chat no meio da corrida
@@ -1320,12 +1354,17 @@ MODULOS_JOGO.kart = (() => {
       r.cabeca.position.y = 2.1 + Math.sin(agora / 90 + p.x) * 0.06;
       efeitosKart(r, agora, r.b, r.e, r.d);
     }
-    for (const c of caixas) {
-      c.malha.rotation.y += dt * 1.6;
-      c.malha.rotation.x += dt * 0.7;
-      c.malha.position.y = 1.4 + Math.sin(agora / 300 + c.x) * 0.25;
-      if (!c.malha.visible && c.voltaEm <= agora) c.malha.visible = true;
-    }
+    molde ||= new THREE.Object3D();
+    molde.rotation.y += dt * 1.6;
+    molde.rotation.x += dt * 0.7;
+    caixas.forEach((c, i) => {
+      if (!c.visivel && c.voltaEm <= agora) c.visivel = true;
+      molde.position.set(c.x, 1.4 + Math.sin(agora / 300 + c.x) * 0.25, c.z);
+      molde.scale.setScalar(c.visivel ? 1 : 0);
+      molde.updateMatrix();
+      malhaCaixas.setMatrixAt(i, molde.matrix);
+    });
+    malhaCaixas.instanceMatrix.needsUpdate = true;
     for (const p of projeteis.values()) {
       const m = p.malha.position;
       m.x += (p.alvo.x - m.x) * k;
@@ -1376,8 +1415,8 @@ MODULOS_JOGO.kart = (() => {
     if (meu) atualizarCabeca(meu.malha, meuNome);
     for (const r of remotos.values()) atualizarCabeca(r, r.nome);
     renderer.render(cena, camera);
-    medirPeso(dt);
-    if (toque && agora - ultimoHud < 90) return; // no celular, os números e o mapa andam mais devagar que o 3D
+    if (correndo) medirPeso(dt);
+    if (agora - ultimoHud < (toque ? 90 : 45)) return; // os números e o mapa andam mais devagar que o 3D
     ultimoHud = agora;
     desenharHud(agora);
     desenharMinimapa();
@@ -1504,13 +1543,19 @@ MODULOS_JOGO.kart = (() => {
     }
     const { s, ox, oz } = mmCache;
     const P = (x, z) => [ox + x * s, oz + z * s];
+    if (!mmFundo) { // o traçado da pista não muda: desenha uma vez e guarda
+      mmFundo = document.createElement('canvas');
+      mmFundo.width = minimapa.width; mmFundo.height = minimapa.height;
+      const g = mmFundo.getContext('2d');
+      g.lineJoin = 'round';
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 10;
+      g.beginPath(); A.forEach((a, i) => { const [x, y] = P(a.x, a.z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.stroke();
+      g.strokeStyle = pista.def.tema.portico; g.lineWidth = 5; g.stroke();
+      const [lx, ly] = P(A[0].x, A[0].z);
+      g.fillStyle = '#fff'; g.fillRect(lx - 3, ly - 3, 6, 6);
+    }
     mm.clearRect(0, 0, minimapa.width, minimapa.height);
-    mm.lineJoin = 'round';
-    mm.strokeStyle = 'rgba(0,0,0,0.6)'; mm.lineWidth = 10;
-    mm.beginPath(); A.forEach((a, i) => { const [x, y] = P(a.x, a.z); i ? mm.lineTo(x, y) : mm.moveTo(x, y); }); mm.closePath(); mm.stroke();
-    mm.strokeStyle = pista.def.tema.portico; mm.lineWidth = 5; mm.stroke();
-    const [lx, ly] = P(A[0].x, A[0].z);
-    mm.fillStyle = '#fff'; mm.fillRect(lx - 3, ly - 3, 6, 6);
+    mm.drawImage(mmFundo, 0, 0);
     for (const p of projeteis.values()) {
       const [x, y] = P(p.malha.position.x, p.malha.position.z);
       mm.fillStyle = '#8cc63f';

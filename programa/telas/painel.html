@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+  <title>Painel do dono</title>
+  <link rel="stylesheet" href="telas.css">
+  <style>
+    body { overflow-y: auto; }
+    main { max-width: 860px; margin: 0 auto; padding: 22px 22px 30px; display: grid; gap: 26px; }
+    h2 { font-size: 18px; margin-bottom: 10px; }
+    .topo { display: flex; align-items: center; gap: 14px; }
+    .topo img { width: 52px; height: 52px; border-radius: 42% 58% 52% 48% / 52% 46% 54% 48%; object-fit: cover; border: 2px solid var(--rosa); }
+    .topo > div { flex: 1; min-width: 0; }
+    .topo h1 { font-size: 24px; line-height: 1.15; }
+    .luz { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
+    .luz::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--texto-fraco); }
+    .luz.ligado::before, .luz.por-fora::before { background: var(--meleca); }
+    .luz.ligando::before { background: var(--mostarda); }
+    .luz.erro::before { background: var(--vermelho); }
+    .aviso { padding: 11px 14px; border-radius: 14px; background: #f6c3441f; color: #ffe2a0; }
+    .linha-link { display: flex; gap: 10px; align-items: stretch; }
+    #link { flex: 1; min-width: 0; padding: 11px 14px; border-radius: 14px; background: var(--fundo-2); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+    #link.esperando { color: var(--texto-fraco); font-weight: 400; }
+    .dica { margin-top: 8px; font-size: 13.5px; color: var(--texto-fraco); }
+    .lista { border-radius: 16px; background: var(--fundo-2); overflow: hidden; }
+    .conta { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; padding: 10px 14px; }
+    .conta + .conta, .ajuste + .ajuste { border-top: 1px solid #0005; }
+    .conta > b { grid-area: 1 / 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .conta b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+    .conta b::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--fundo-5); }
+    .conta.online b::before { background: var(--meleca); }
+    .conta > small { grid-area: 2 / 1; padding-left: 17px; }
+    .conta > button { grid-row: 1 / span 2; }
+    .conta button { flex: none; padding: 7px 12px; font-size: 14px; }
+    .conta form { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; padding-top: 8px; }
+    .conta form input { padding: 8px 11px; }
+    .conta form p { flex: 1; }
+    .ajuste { display: flex; align-items: center; gap: 14px; padding: 12px 14px; cursor: pointer; }
+    .ajuste > span { flex: 1; font-weight: 700; }
+    .ajuste small { display: block; font-weight: 400; }
+    .ajuste input { appearance: none; flex: none; width: 42px; height: 24px; margin: 0; border-radius: 12px; background: var(--fundo-5); position: relative; cursor: pointer; }
+    .ajuste input::after { content: ""; position: absolute; top: 4px; left: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--texto); }
+    .ajuste input:checked { background: var(--meleca); }
+    .ajuste input:checked::after { transform: translateX(18px); background: #1d2a08; }
+    .fila { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    details summary { cursor: pointer; font-family: "Fredoka", sans-serif; font-weight: 700; font-size: 18px; }
+    #registro { height: 230px; overflow: auto; margin: 10px 0 0; padding: 12px 14px; border-radius: 14px; background: #0d0910; font: 12.5px/1.55 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+    .vazio { padding: 18px 14px; color: var(--texto-fraco); }
+  </style>
+</head>
+<body>
+<main>
+  <div class="topo">
+    <img src="logo.png" alt="">
+    <div>
+      <h1 id="nome">Distopia Bolastica</h1>
+      <span id="luz" class="luz" role="status"></span>
+    </div>
+    <button id="reiniciar" title="Quem estiver com o Distopia aberto volta sozinho">Reiniciar o servidor</button>
+  </div>
+  <p class="aviso" id="aviso" hidden></p>
+
+  <section>
+    <h2>Link dos amigos</h2>
+    <div class="linha-link"><div id="link" class="esperando"></div><button id="copiar" class="primario" disabled>Copiar</button></div>
+    <p class="dica" id="dica-link"></p>
+  </section>
+
+  <section id="secao-contas">
+    <h2 id="titulo-contas">Contas</h2>
+    <div class="lista" id="contas"></div>
+    <div class="lista" style="margin-top: 10px">
+      <label class="ajuste"><span>Deixar criar conta nova<small>Desligado, só entra quem já tem conta.</small></span><input type="checkbox" role="switch" id="cadastro"></label>
+    </div>
+  </section>
+
+  <section>
+    <h2>Neste computador</h2>
+    <div class="lista"><label class="ajuste" id="rotulo-windows"><span>Ligar junto com o Windows<small>O servidor abre sozinho, escondido perto do relógio.</small></span><input type="checkbox" role="switch" id="com-windows"></label></div>
+    <div class="fila">
+      <button data-abrir="pasta-dados">Abrir a pasta de dados</button>
+      <button data-abrir="pasta-servidor">Abrir a pasta do servidor</button>
+      <button id="sair" class="perigo">Desligar tudo e sair</button>
+    </div>
+    <p class="dica" id="versoes"></p>
+  </section>
+
+  <details id="caixa-registro"><summary>Registro do servidor</summary><pre id="registro"></pre></details>
+</main>
+<script src="painel.js"></script>
+</body>
+</html>

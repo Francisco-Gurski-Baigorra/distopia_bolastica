@@ -246,7 +246,7 @@ html:not(.cel) .so-cel { display: none !important; }
 .cel .jogo-topo .titulo { font-size: 19px; }
 .cel .jogo-topo > button.so-cel { display: inline-grid; padding: 0; background: none; color: var(--texto); }
 .cel .jogo-trilha, .cel #bt-cam-fotos, .cel #bt-jogo-cheia, .cel #bt-jogo-min, .cel #bt-jogo-fechar { display: none; } /* ficam nos três pontinhos */
-.cel .bt-jogo-voltar { top: calc(8px + var(--em-cima)); right: 58px; z-index: 6; }
+.cel .bt-jogo-voltar { top: calc(8px + var(--em-cima)); left: auto; right: 58px; z-index: 6; }
 .cel.com-jogo[data-tela="call"] #painel-voz { padding: 9px 16px calc(9px + var(--em-baixo)); border-radius: 0; border-top: 1px solid #0008; }
 .cel.com-jogo[data-tela="call"] .controles button { width: 50px; height: 50px; }
 .cel.com-jogo[data-tela="call"] .controles button .ic { width: 23px; height: 23px; }

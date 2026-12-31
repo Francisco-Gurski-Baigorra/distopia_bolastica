@@ -323,7 +323,13 @@ contas.quandoEncerrar((contaId, menosEsta) => {
 
 // ---------- Pessoas online ----------
 const usuarios = new Map(); // socket.id -> dados públicos
-const enviarUsuarios = () => io.emit('usuarios', [...usuarios.values()]);
+const enviarUsuarios = () => { io.emit('usuarios', [...usuarios.values()]); painel.mudou(); };
+const VERSAO = lerJson(path.join(PASTA, 'package.json'), {}).version || '';
+const VERSAO_PROGRAMA = lerJson(path.join(PASTA, 'programa', 'package.json'), {}).version || null; // o programa do PC
+const painel = require('./painel-do-dono')({
+  contas, nome: cfg.nome, versao: VERSAO, pastaDados: PASTA_DADOS,
+  online: () => [...usuarios.values()].map((u) => ({ nome: u.nome, celular: u.celular, sala: u.voz ? comNome(canaisVoz.find((c) => c.id === u.voz)).nome : null })),
+});
 
 // ---------- Estatísticas: horas em call, jogando e online ----------
 const estat = lerJson(ARQ_ESTAT, {}); // chave do apelido -> registro
@@ -389,6 +395,7 @@ io.on('connection', (socket) => {
     figurinhas: listaFigurinhas(),
     iceServers: servidoresDeVoz(socket),
     versao: pagina.versao,
+    programa: VERSAO_PROGRAMA,
     sonsProprios: Object.fromEntries(['entrada', 'saida'].map((t) => [t, fs.existsSync(path.join(PUBLICA, 'sons', t + '.mp3'))])),
   });
   // página de uma versão antiga, que ainda não sabe se recarregar sozinha
@@ -753,16 +760,25 @@ if (process.stdin.isTTY) {
   });
 }
 
+servidor.on('error', (e) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.error(`\n  A porta ${cfg.porta} já está ocupada.`);
+  console.error('  Se o Distopia já está aberto (no programa ou em outra janela preta), pode fechar esta.');
+  console.error('  Se não está, outro programa usa essa porta: mude o número da "porta" no configuracao.json.\n');
+  process.exit(3);
+});
 servidor.listen(cfg.porta, () => {
   console.log('');
   console.log(`  ${cfg.nome} está no ar!`);
   console.log(`  Abra no seu navegador:  http://localhost:${cfg.porta}`);
   console.log(`  Seus dados (contas, mensagens, figurinhas, fotos e horas) ficam em:`);
   console.log(`     ${PASTA_DADOS}`);
-  console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos".');
-  console.log('  O link aparece lá e aqui também, assim que estiver funcionando.');
+  if (!process.env.DISTOPIA_PELO_PROGRAMA) {
+    console.log('  Para seus amigos entrarem, abra também o "2-abrir-para-amigos".');
+    console.log('  O link aparece lá e aqui também, assim que estiver funcionando.');
+  }
   console.log(`  Contas criadas: ${contas.total()}. Cadastro de contas novas: ${contas.cadastro() ? 'aberto' : 'fechado'}.`);
-  console.log('  Digite "ajuda" aqui para ver os comandos do dono (trocar senha de alguém, fechar o cadastro...).');
+  if (process.stdin.isTTY) console.log('  Digite "ajuda" aqui para ver os comandos do dono (trocar senha de alguém, fechar o cadastro...).');
   console.log('');
   linkDosAmigos.acompanhar((link) => console.log(linkDosAmigos.desenhar(link)), (fixo) => {
     linkFixo = fixo;

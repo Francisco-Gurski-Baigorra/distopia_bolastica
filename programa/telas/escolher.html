@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+  <title>Transmitir a tela</title>
+  <link rel="stylesheet" href="telas.css">
+  <style>
+    body { display: flex; flex-direction: column; background: var(--fundo-2); }
+    header { padding: 18px 20px 12px; display: flex; align-items: center; gap: 14px; }
+    header h1 { flex: 1; font-size: 22px; }
+    .abas { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--fundo-0); }
+    .abas button { background: none; padding: 7px 16px; border-radius: 10px; color: var(--texto-fraco); }
+    .abas button[aria-selected=true] { background: var(--fundo-5); color: var(--texto); }
+    #lista { flex: 1; overflow-y: auto; padding: 4px 20px 16px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; align-content: start; }
+    #lista.telas { grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+    .fonte { display: grid; gap: 8px; padding: 8px; border-radius: 14px; border: 3px solid transparent; background: var(--fundo-3); text-align: left; min-width: 0; }
+    .fonte:hover { background: var(--fundo-4) !important; }
+    .fonte[aria-selected=true] { border-color: var(--rosa); background: var(--fundo-4); }
+    .foto { aspect-ratio: 16 / 9; border-radius: 8px; background: var(--fundo-0) center / contain no-repeat; }
+    .nome { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; }
+    .nome img { width: 18px; height: 18px; flex: none; }
+    .nome span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #vazio { grid-column: 1 / -1; padding: 60px 20px; text-align: center; }
+    footer { display: flex; align-items: center; gap: 12px; padding: 14px 20px; background: var(--fundo-1); }
+    footer label { flex: 1; display: flex; align-items: center; gap: 10px; font-weight: 700; cursor: pointer; }
+    footer label small { display: block; font-weight: 400; }
+    footer input { width: 18px; height: 18px; accent-color: var(--rosa); flex: none; }
+    .espaco { flex: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>O que você quer transmitir?</h1>
+    <div class="abas" role="tablist"><button role="tab" data-aba="telas" aria-selected="true">Tela inteira</button><button role="tab" data-aba="janelas" aria-selected="false">Uma janela</button></div>
+  </header>
+  <div id="lista" class="telas" role="listbox" aria-label="Telas e janelas"><p id="vazio" class="fraco">Procurando...</p></div>
+  <footer>
+    <label id="rotulo-som" hidden><input type="checkbox" id="som"><span>Mandar o som do computador junto<small>Jogo, vídeo, música. A voz da call não vai repetida.</small></span></label>
+    <span class="espaco" id="sem-som"></span>
+    <button id="cancelar">Cancelar</button>
+    <button id="transmitir" class="primario" disabled>Transmitir</button>
+  </footer>
+  <script src="escolher.js"></script>
+</body>
+</html>

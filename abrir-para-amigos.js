@@ -23,6 +23,7 @@ const { desenhar, anotar, apagar } = require('./link-dos-amigos');
 
 const T = JSON.parse(process.env.LINK_TESTE || '{}'); // só para os testes: outros endereços e tempo acelerado
 const SEG = T.segundo || 1000;
+const PELO_PROGRAMA = !!process.env.DISTOPIA_PELO_PROGRAMA; // foi o programa do PC que abriu: não tem janela preta
 const ULTIMO_CASO_DEPOIS = 20; // segundos sem nenhum link até abrir o loca.lt
 const IPS_CLOUDFLARE = ['104.16.230.132', '104.16.231.132']; // por onde passam os links .trycloudflare.com
 const DNS_PUBLICO = T.dns || ['https://dns.google/resolve', 'https://cloudflare-dns.com/dns-query'];
@@ -117,7 +118,7 @@ function mostrar(titulo, tipo) {
   const { url, avisos } = links[tipo];
   naTela = { tipo, titulo, url, avisos: [...avisos, 'Na primeira vez, cada um clica em "Criar conta" e escolhe usuário e senha.'] };
   console.log(desenhar(naTela));
-  falar('Deixe esta janela e a do 1-iniciar abertas. Para encerrar, feche as duas.\n');
+  if (!PELO_PROGRAMA) falar('Deixe esta janela e a do 1-iniciar abertas. Para encerrar, feche as duas.\n');
   avisarServidor();
 }
 // a janela do 1-iniciar mostra o link também, e usa o .srv.us como ponte de voz (ponte.js)
@@ -152,7 +153,7 @@ async function vigiar(url, prog, { ip, vezes = 4 } = {}) {
     }
     if (await testarLink(url, ip)) { falhas = 0; avisouServidor = false; continue; }
     if (!await marcaDoServidor()) {
-      if (!avisouServidor) falar('A janela do 1-iniciar foi fechada. Abra ela de novo que o mesmo link volta a funcionar.');
+      if (!avisouServidor) falar(PELO_PROGRAMA ? 'O servidor parou. O link volta a funcionar quando ele ligar.' : 'A janela do 1-iniciar foi fechada. Abra ela de novo que o mesmo link volta a funcionar.');
       avisouServidor = true;
     } else if (await procurarNaLista('www.cloudflare.com')) falhas++; // a internet está boa: o problema é o link
   }
@@ -328,7 +329,7 @@ for (const sinal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) {
 (async () => {
   console.log('');
   if (!await marcaDoServidor()) {
-    falar('O servidor ainda não está aberto. Abra o 1-iniciar e deixe a janela dele aberta. Estou esperando...');
+    falar(PELO_PROGRAMA ? 'Esperando o servidor ligar...' : 'O servidor ainda não está aberto. Abra o 1-iniciar e deixe a janela dele aberta. Estou esperando...');
     while (!await marcaDoServidor()) await espera(2);
   }
   semLinkDesde = Date.now();

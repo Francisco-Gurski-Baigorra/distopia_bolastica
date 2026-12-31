@@ -90,8 +90,8 @@ document.querySelectorAll('.cartao-jogo').forEach((b) => {
     socket.emit('jogo-abrir', b.dataset.jogo);
   };
 });
-$('#bt-jogo-fechar').onclick = () => {
-  if (confirm('Fechar o jogo para todo mundo da sala?')) socket.emit('jogo-fechar');
+$('#bt-jogo-fechar').onclick = async () => {
+  if (await perguntar({ titulo: 'Fechar o jogo?', texto: 'Ele fecha para todo mundo da sala.', sim: 'Fechar', perigo: true })) socket.emit('jogo-fechar');
 };
 $('#bt-jogo-min').onclick = () => {
   jogoEscondido = true;

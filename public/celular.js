@@ -1,7 +1,7 @@
 'use strict';
 // O Distopia no celular: uma tela por vez (canais, galera, você, chat e call), folhas que sobem de baixo,
 // o botão "voltar" do aparelho, os gestos e a economia de bateria e de internet.
-// O visual fica em celular.css. No computador nada daqui aparece.
+// O visual fica em celular.css. No computador nada daqui aparece (só a economia de vídeo, em oQueVejo, vale nos dois).
 
 window.Cel = (() => {
   const raiz = document.documentElement;
@@ -203,25 +203,51 @@ window.Cel = (() => {
   $('#bt-call-volumes').onclick = (e) => { e.stopPropagation(); $('#bt-volumes').click(); };
   $('#bt-mais').onclick = (e) => { e.stopPropagation(); abrirFolha(folhaMais); };
 
-  // Só pede aos amigos o vídeo que está na tela: quem está no chat, ou com o celular no bolso, não gasta
-  // bateria nem internet com imagem (a voz continua). Quadro pequeno recebe imagem pequena.
+  // Só pede aos amigos o vídeo que está na tela: quem está no chat, com o celular no bolso, ou com um jogo em tela
+  // cheia na frente do Distopia, não gasta processador nem internet com imagem (de ninguém dos dois lados).
+  // A voz continua. Quadro pequeno recebe imagem pequena, e carinha de jogo recebe uma menor ainda.
+  //   cam: 0 nada, 1 pequena, 2 grande (mini: do tamanho de uma foto de perfil)   tela: 0 ou 1
+  let escondidoDesde = 0; // no computador, só descansa depois de uns segundos (trocar de janela rapidinho não pisca nada)
+  const NADA = { cam: 0, tela: 0 };
   function oQueVejo() {
     if (!canalVoz || !socket?.connected) return;
-    const naFrente = ligado() ? tela() === 'call' && !document.hidden : true;
-    const jogo = jogoNaFrente();
+    const naFrente = ligado() ? tela() === 'call' && !document.hidden : !(escondidoDesde && performance.now() - escondidoDesde > 3800);
     for (const par of pares.values()) {
       if (par.pc.connectionState !== 'connected') continue; // avisa assim que conectar (voz.js)
-      let v = { cam: 2, tela: 1 };
-      if (!naFrente) v = { cam: 0, tela: 0 };
-      else if (ligado() && jogo) v = { cam: camNasFotos() ? 1 : 0, tela: 0 };
-      else if (ligado() && foco) v = { cam: foco === tiles.get('u:' + par.id) ? 2 : 0, tela: foco === tiles.get('s:' + par.id) ? 1 : 0 };
-      else if (ligado()) v = { cam: ultimoN <= 2 && !$('#grade').classList.contains('com-tela') ? 2 : 1, tela: 1 };
-      const texto = v.cam + '' + v.tela;
+      const v = naFrente ? vejoDe(par.id) : NADA;
+      const texto = v.cam + (v.mini ? 'm' : '') + v.tela;
       if (par.pedi === texto || (!par.pedi && texto === '21')) continue;
       par.pedi = texto;
       socket.emit('sinal', { para: par.id, dados: { vejo: v } });
     }
   }
+  function vejoDe(id) {
+    if (jogoNaFrente()) return { cam: camNasFotos() ? 1 : 0, mini: true, tela: 0 };
+    const cam = tiles.get('u:' + id), tel = tiles.get('s:' + id);
+    if (!ligado()) return { cam: tamanhoNoPc(cam, 520), tela: tamanhoNoPc(tel, 0) ? 1 : 0 };
+    if (foco) return { cam: foco === cam ? 2 : 0, tela: foco === tel ? 1 : 0 };
+    return { cam: ultimoN <= 2 && !$('#grade').classList.contains('com-tela') ? 2 : 1, tela: 1 };
+  }
+  // 0 não aparece, 1 pequeno, 2 grande
+  function tamanhoNoPc(t, grande) {
+    if (!t || !t.isConnected) return 2; // ainda vai ser desenhado
+    const cheia = document.fullscreenElement;
+    if (cheia) return cheia === t ? 2 : 0;
+    const r = t.getBoundingClientRect(), g = $('#grade').getBoundingClientRect();
+    if (!r.width || !g.height) return 2;
+    if (r.bottom <= g.top + 4 || r.top >= g.bottom - 4) return 0; // rolou para fora
+    return r.width * (window.devicePixelRatio || 1) >= grande ? 2 : 1;
+  }
+  // a janela, a grade ou o chat mudaram de tamanho: espera assentar e confere
+  let conferindo = 0;
+  const conferirVejo = () => { if (canalVoz && !conferindo) conferindo = setTimeout(() => { conferindo = 0; oQueVejo(); }, 250); };
+  new ResizeObserver(conferirVejo).observe($('#grade'));
+  $('#grade').addEventListener('scroll', conferirVejo, { passive: true });
+  document.addEventListener('fullscreenchange', conferirVejo);
+  document.addEventListener('visibilitychange', () => {
+    escondidoDesde = document.hidden ? performance.now() : 0;
+    if (document.hidden && !ligado()) setTimeout(oQueVejo, 4000);
+  });
   const jogoNaFrente = () => typeof jogoAtual === 'object' && !!jogoAtual && !jogoEscondido;
 
   // A tela do celular não apaga enquanto você assiste ou joga na call
@@ -428,7 +454,7 @@ window.Cel = (() => {
         link && { icone: 'link', texto: 'Copiar link', acao: () => copiar(link, 'Link copiado.') },
         m.img && { icone: 'image', texto: 'Ver a imagem', acao: () => abrirVisualizador(m.img) },
         m.autor === meuNome && !m.fig && { icone: 'pencil', texto: 'Editar', acao: () => editarMensagem(m) },
-        m.autor === meuNome && { icone: 'trash-2', texto: 'Apagar', perigo: true, acao: () => { if (confirm('Apagar esta mensagem?')) socket.emit('apagar-mensagem', { canal: canalTexto, id: m.id }); } },
+        m.autor === meuNome && { icone: 'trash-2', texto: 'Apagar', perigo: true, acao: () => apagarMensagem(m) },
       ]],
     }));
   });

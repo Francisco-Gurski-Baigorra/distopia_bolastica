@@ -53,6 +53,7 @@ const Som = (() => {
   // ---------- Peças básicas ----------
   // envelope: sobe em "ataque" segundos e cai até sumir em "dur"
   function env(g, t, vol, ataque, dur) {
+    g.gain.value = 0.0001; // sem isto, às vezes escapava um estalinho antes da nota começar
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + ataque);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -360,7 +361,7 @@ const Som = (() => {
       const vib = ctx.createOscillator(); vib.frequency.value = 6; const vg = ctx.createGain(); vg.gain.value = f * 0.006;
       vib.connect(vg).connect(o.frequency);
       const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 3200;
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * v, t + 0.01);
+      const g = ctx.createGain(); g.gain.value = 0.0001; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.06 * v, t + 0.01);
       g.gain.setValueAtTime(0.06 * v, t + Math.max(0.02, d * 0.8)); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
       o.connect(fl).connect(g).connect(busTrilha); o.start(t); vib.start(t); o.stop(t + d + 0.05); vib.stop(t + d + 0.05);
     },
@@ -373,6 +374,7 @@ const Som = (() => {
     gaita(f, t, d, v) {
       // acordeão: duas palhetas levemente desafinadas + tremolo
       const saida = ctx.createGain();
+      saida.gain.value = 0.0001;
       saida.gain.setValueAtTime(0.0001, t);
       saida.gain.exponentialRampToValueAtTime(0.05 * v, t + 0.04);
       saida.gain.setValueAtTime(0.05 * v, t + Math.max(0.05, d - 0.06));
@@ -399,7 +401,7 @@ const Som = (() => {
       [-9, 9].forEach((det) => {
         const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
         const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 900;
-        const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.018 * v, t + 0.3);
+        const g = ctx.createGain(); g.gain.value = 0.0001; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.018 * v, t + 0.3);
         g.gain.setValueAtTime(0.018 * v, t + d * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.3);
         o.connect(fl).connect(g).connect(busTrilha); o.start(t); o.stop(t + d + 0.4);
       });
@@ -495,15 +497,61 @@ const Som = (() => {
   };
 
   // ---------- Sequenciador ----------
+  // Cada trilha é tocada uma vez só, em silêncio e bem mais rápido que o normal, e gravada na memória. Depois é só
+  // repetir a gravação, que quase não dá trabalho para o computador (nem gasta a bateria do celular). Criar cada nota
+  // na hora, a partida inteira, pesava mais que o próprio jogo.
+  const gravadas = new Map(); // nome -> promessa da gravação
+  function gravar(nome) {
+    if (!gravadas.has(nome)) gravadas.set(nome, gravarAgora(nome).catch((e) => { gravadas.delete(nome); throw e; }));
+    return gravadas.get(nome);
+  }
+  async function gravarAgora(nome) {
+    const m = MUSICAS[nome], semi = 60 / m.bpm / 4, compasso = 16 * semi;
+    const taxa = ctx.sampleRate, ciclo = Math.round(m.acordes.length * compasso * taxa);
+    const volta = ctx.createBuffer(1, ciclo, taxa), som = volta.getChannelData(0);
+    const Fora = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const seq = new Trilha(nome);
+    ruido(); // (é criado no contexto de verdade)
+    // Um compasso por vez (com todas as notas juntas o navegador se arrasta). O fim das notas que passam do compasso
+    // cai no seguinte, e o do último cai no primeiro: assim a repetição não tem emenda.
+    for (let c = 0; c < m.acordes.length; c++) {
+      const fora = new Fora(1, Math.ceil((compasso + 2.5) * taxa), taxa);
+      const deVerdade = [ctx, busTrilha];
+      [ctx, busTrilha] = [fora, fora.destination]; // (até o "finally" é tudo na mesma hora: ninguém mais usa o ctx no meio)
+      try {
+        for (let p = 0, t = 0; p < 16; p++) {
+          seq.tocarPasso(c * 16 + p, t, semi);
+          t += semi * 2 * (p % 2 === 0 ? m.swing : 1 - m.swing);
+        }
+      } finally { [ctx, busTrilha] = deVerdade; }
+      const pedaco = (await fora.startRendering()).getChannelData(0);
+      const onde = Math.round(c * compasso * taxa);
+      for (let i = 0; i < pedaco.length; i++) som[(onde + i) % ciclo] += pedaco[i];
+    }
+    return volta;
+  }
+
   class Trilha {
     constructor(nome) {
+      this.nome = nome;
       this.m = MUSICAS[nome];
       this.tocando = false;
     }
-    tocar() {
+    async tocar() {
       if (this.tocando || !this.m) return;
       contexto();
       this.tocando = true;
+      let volta = null;
+      try { volta = await gravar(this.nome); } catch (e) { console.warn('Trilha: vou tocar nota por nota.', e); }
+      if (!this.tocando) return; // fechou o jogo enquanto gravava
+      if (volta) {
+        this.fonte = ctx.createBufferSource();
+        this.fonte.buffer = volta;
+        this.fonte.loop = true;
+        this.fonte.connect(busTrilha);
+        this.fonte.start();
+        return;
+      }
       this.passo = 0;
       this.proximo = ctx.currentTime + 0.15;
       this.timer = setInterval(() => this.agendar(), 30);
@@ -511,6 +559,7 @@ const Som = (() => {
     parar() {
       clearInterval(this.timer);
       this.tocando = false;
+      if (this.fonte) { try { this.fonte.stop(); this.fonte.disconnect(); } catch { /* ok */ } this.fonte = null; }
     }
     agendar() {
       const m = this.m;

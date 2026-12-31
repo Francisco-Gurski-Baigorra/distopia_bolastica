@@ -1,0 +1,30 @@
+/* Telas do próprio programa: as mesmas cores e letras do Distopia */
+@font-face { font-family: "Fredoka"; font-weight: 300 700; src: url(fredoka.woff2) format("woff2"); }
+@font-face { font-family: "Nunito"; font-weight: 200 1000; src: url(nunito.woff2) format("woff2"); }
+:root {
+  --fundo-0: #130e16; --fundo-1: #1a1320; --fundo-2: #211928; --fundo-3: #281e30; --fundo-4: #33283d; --fundo-5: #3e3149; --borda: #46374f;
+  --texto: #f6ede8; --texto-fraco: #b6a5b1; --rosa: #ff6fae; --rosa-escuro: #c94a87; --mostarda: #f6c344; --meleca: #a6d14b; --vermelho: #ff5d6c;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--fundo-5) transparent; }
+html, body { height: 100%; margin: 0; }
+body { color: var(--texto); background: var(--fundo-0); font: 15px/1.45 "Nunito", system-ui, sans-serif; user-select: none; }
+[hidden] { display: none !important; }
+h1, h2, h3 { margin: 0; font-family: "Fredoka", "Nunito", sans-serif; font-weight: 700; }
+p { margin: 0; }
+small, .fraco { color: var(--texto-fraco); }
+button { font: inherit; font-weight: 700; color: inherit; cursor: pointer; border: 0; border-radius: 12px; padding: 9px 14px; background: var(--fundo-4); }
+button:hover:not(:disabled) { background: var(--fundo-5); }
+button:disabled { opacity: .5; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--rosa); outline-offset: 2px; }
+.primario { font-family: "Fredoka", "Nunito", sans-serif; font-weight: 600; font-size: 16px; padding: 11px 18px; border-radius: 16px; color: #2a0b1a; background: linear-gradient(180deg, #ff86bb, var(--rosa) 60%, var(--rosa-escuro)); box-shadow: 0 4px 0 #8f2f5d; }
+.primario:hover:not(:disabled) { background: linear-gradient(180deg, #ff97c5, #ff80b8 60%, #d85694); }
+.primario:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #8f2f5d; }
+.link { background: none; padding: 6px 8px; color: #ffb1d3; }
+.link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.perigo { color: var(--vermelho); }
+input[type=text], input[type=password] { font: inherit; color: var(--texto); background: var(--fundo-1); border: 2px solid var(--borda); border-radius: 12px; padding: 11px 12px; width: 100%; user-select: text; }
+input:focus { border-color: var(--rosa); outline: none; }
+.erro { color: #ff9aa5; }
+.gira { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--fundo-5); border-top-color: var(--rosa); animation: girar .9s linear infinite; }
+@keyframes girar { to { transform: rotate(360deg); } }

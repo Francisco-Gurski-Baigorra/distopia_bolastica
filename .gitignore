@@ -9,3 +9,6 @@ dados-antigos-ja-copiados*/
 
 # A chave do link fixo é secreta
 chave-do-link*
+
+# O que o montar.js cria (o programa pronto fica na pasta principal)
+programa/montar/saida/

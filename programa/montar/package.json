@@ -1,0 +1,17 @@
+{
+  "name": "distopia-bolastica-montar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monta o Distopia-Bolastica.exe. Veja o LEIA-ME.md desta pasta.",
+  "scripts": { "montar": "node montar.js" },
+  "dependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
+    "@electron/get": "^5.0.0",
+    "electron": "45.8.3",
+    "express": "^4.21.2",
+    "koffi": "3.6.0",
+    "resedit": "3.1.1",
+    "socket.io": "^4.8.1"
+  }
+}

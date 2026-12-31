@@ -35,7 +35,7 @@ function modoLogin(modo, manterMensagens) {
     $('#ok-login').textContent = '';
   }
   const primeiro = document.querySelector(`#tela-login .form-conta[data-modo="${modo}"] input`);
-  if (primeiro && !primeiro.value) setTimeout(() => primeiro.focus(), 30);
+  if (primeiro && !primeiro.value) setTimeout(() => { if (document.activeElement?.tagName !== 'INPUT') primeiro.focus(); }, 30);
 }
 document.querySelectorAll('#tela-login [data-ir]').forEach((b) => {
   b.onclick = () => modoLogin(b.dataset.ir);
@@ -130,6 +130,7 @@ function mostrarTelaLogin(modo, erro) {
   if (window.fecharJogoLocal) { try { fecharJogoLocal(); } catch { /* ok */ } }
   $('#app').hidden = true;
   $('#tela-login').hidden = false;
+  document.documentElement.classList.remove('dentro');
   modoLogin(modo);
   if (erro) $('#erro-login').textContent = erro;
 }
@@ -197,6 +198,7 @@ function conectar(token) {
     $('#erro-login').textContent = '';
     $('#tela-login').hidden = true;
     $('#app').hidden = false;
+    document.documentElement.classList.add('dentro');
     $('#eu-nome').textContent = nome;
     const existe = d.canaisTexto.some((c) => c.id === canalTexto);
     abrirTexto(existe ? canalTexto : d.canaisTexto[0].id);
@@ -205,6 +207,7 @@ function conectar(token) {
     conectadoAntes = true;
     let atualizou = null;
     try { atualizou = sessionStorage.getItem('atualizou'); sessionStorage.removeItem('atualizou'); } catch { /* ok */ }
+    if (window.conferirPrograma) conferirPrograma(d.programa);
     if (atualizou) aviso({ texto: 'O Distopia foi atualizado. Se você estava numa call, é só entrar na sala de novo.', icone: 'rocket', dur: 9000 });
   });
 
@@ -455,9 +458,16 @@ function elMensagem(m, anterior) {
     d.append(topo);
   }
   d.append(corpoMensagem(m));
-  d.append(acoesMensagem(m));
   return d;
 }
+// Os botões de responder, editar e apagar só são criados quando o mouse passa na mensagem
+// (com 300 mensagens na tela, criar todos de uma vez deixava o canal lento para abrir)
+$('#mensagens').addEventListener('pointerover', (e) => {
+  const el = e.pointerType !== 'touch' && e.target.closest('.msg');
+  if (!el || el.querySelector(':scope > .msg-acoes')) return;
+  const m = (historico[canalTexto] || []).find((x) => x.id === el.dataset.id);
+  if (m) el.append(acoesMensagem(m));
+});
 
 function corpoMensagem(m) {
   const texto = document.createElement('div');
@@ -508,10 +518,15 @@ function acoesMensagem(m) {
       barra.append(editar);
     }
     const apagar = botaoIcone('trash-2', '', 'bt-icone perigo-txt', 'Apagar');
-    apagar.onclick = () => { if (confirm('Apagar esta mensagem?')) socket.emit('apagar-mensagem', { canal: canalTexto, id: m.id }); };
+    apagar.onclick = () => apagarMensagem(m);
     barra.append(apagar);
   }
   return barra;
+}
+
+async function apagarMensagem(m) {
+  const canal = canalTexto;
+  if (await perguntar({ titulo: 'Apagar esta mensagem?', texto: m.texto || (m.img ? 'A imagem some para todo mundo.' : ''), sim: 'Apagar', perigo: true })) socket.emit('apagar-mensagem', { canal, id: m.id });
 }
 
 function redesenharMensagem(m) {
@@ -784,6 +799,7 @@ function atualizarTitulo() {
   const nome = info ? info.nome : 'Distopia Bolastica';
   document.title = total ? `(${total}) ${nome}` : nome;
   window.Cel?.contarNaoLidas(total);
+  window.programa?.naoLidas(total);
 }
 document.addEventListener('visibilitychange', () => {
   if (canalTexto && lendoChat()) {
@@ -793,13 +809,14 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 function notificar(m, canal) {
+  window.programa?.chamar(); // o ícone pisca na barra do Windows
   if (guardar.get('notificar') !== 'sim' || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
   const c = info && info.canaisTexto.find((x) => x.id === canal);
   const titulo = `${m.autor} mencionou você${c ? ' em #' + c.nome : ''}`;
   const opcoes = { body: m.texto || '', icon: urlAvatar(m.autor) || '/logo.png' };
   try {
     const n = new Notification(titulo, opcoes);
-    n.onclick = () => { window.focus(); abrirPelaNotificacao(canal); n.close(); };
+    n.onclick = () => { if (window.programa) programa.frente(); else window.focus(); abrirPelaNotificacao(canal); n.close(); };
   } catch { // no celular o navegador só mostra por um "service worker" (avisos-sw.js)
     navigator.serviceWorker?.register('/avisos-sw.js').then(() => navigator.serviceWorker.ready)
       .then((r) => r.showNotification(titulo, { ...opcoes, tag: canal, data: canal })).catch(() => { /* sem notificação */ });
@@ -860,9 +877,9 @@ function desenharFigurinhas() {
     item.onclick = () => enviarFigurinha(f.id);
     if (f.autor && f.autor === meuNome) {
       const x = botaoIcone('x', '', 'fig-apagar', 'Apagar esta figurinha');
-      x.onclick = (e) => {
+      x.onclick = async (e) => {
         e.stopPropagation();
-        if (confirm('Apagar esta figurinha para todo mundo?')) socket.emit('apagar-figurinha', f.id);
+        if (await perguntar({ titulo: 'Apagar a figurinha?', texto: 'Ela some para todo mundo.', sim: 'Apagar', perigo: true })) socket.emit('apagar-figurinha', f.id);
       };
       item.append(x);
     }
@@ -971,6 +988,36 @@ function aviso(t) {
   while (cel && $('#avisos').children.length > 2) $('#avisos').firstChild.remove();
   const dur = (dados.dur || (dados.texto.length > 80 ? 10000 : 5000)) * (cel && dados.texto.length < 60 ? 0.6 : 1);
   setTimeout(() => { el.classList.add('saindo'); setTimeout(() => el.remove(), 300); }, dur);
+}
+
+// ---------- Perguntas ----------
+// No lugar das janelinhas do navegador, que congelam a página (e a de digitar nem existe no programa do PC).
+// Devolve true (ou o texto digitado, se tiver "campo"), ou null se a pessoa desistir.
+let fecharPergunta = null;
+function perguntar({ titulo, texto = '', campo = null, sim = 'OK', perigo = false }) {
+  fecharPergunta?.(null);
+  const d = $('#dlg-pergunta'), inp = $('#pergunta-campo'), bt = $('#pergunta-sim');
+  $('#pergunta-titulo').textContent = titulo;
+  $('#pergunta-texto').textContent = texto.length > 140 ? texto.slice(0, 140) + '…' : texto;
+  $('#pergunta-texto').hidden = !texto;
+  inp.hidden = campo === null;
+  inp.value = campo || '';
+  bt.textContent = sim;
+  bt.classList.toggle('perigo', perigo);
+  return new Promise((ok) => {
+    const terminar = (v) => {
+      if (fecharPergunta !== terminar) return;
+      fecharPergunta = null;
+      d.close();
+      ok(v);
+    };
+    fecharPergunta = terminar;
+    d.querySelector('form').onsubmit = (e) => { e.preventDefault(); terminar(campo === null ? true : inp.value.trim() || null); };
+    $('#pergunta-nao').onclick = () => terminar(null);
+    d.onclose = () => { if (!d.open) terminar(null); }; // Esc, o "voltar" do celular ou um toque fora
+    if (!d.open) d.showModal();
+    if (campo === null) bt.focus(); else inp.select();
+  });
 }
 
 // ================= Perfil, horas e ranking =================
@@ -1082,8 +1129,8 @@ $('#bt-trocar-senha').onclick = () => {
     } else mensagemConta((r && r.erro) || 'Não deu certo.');
   });
 };
-$('#bt-sair-conta').onclick = () => {
-  if (!confirm('Sair da sua conta neste navegador?')) return;
+$('#bt-sair-conta').onclick = async () => {
+  if (!await perguntar({ titulo: 'Sair da sua conta?', texto: 'Para voltar, é só entrar com o seu usuário e a sua senha.', sim: 'Sair', perigo: true })) return;
   $('#dlg-perfil').close();
   sairDaConta(true);
 };
@@ -1160,9 +1207,9 @@ async function abrirCartao(nome, ancora) {
 }
 
 // ---------- Renomear canais ----------
-function renomearCanal(c) {
-  const novo = prompt('Novo nome para "' + c.nome + '":', c.nome);
-  if (novo && novo.trim() && novo.trim() !== c.nome) socket.emit('renomear-canal', { id: c.id, nome: novo.trim() });
+async function renomearCanal(c) {
+  const novo = await perguntar({ titulo: 'Mudar o nome', texto: `Novo nome para "${c.nome}":`, campo: c.nome, sim: 'Salvar' });
+  if (novo && novo !== c.nome) socket.emit('renomear-canal', { id: c.id, nome: novo });
 }
 function botaoLapis(c) {
   const b = botaoIcone('pencil', '', 'lapis', 'Renomear');
@@ -1217,7 +1264,7 @@ $('#vol-efeitos').addEventListener('change', () => Som.tocar('pop'));
     b.style.width = b.style.height = tam + 'px';
     b.style.left = Math.random() * 100 + '%';
     b.style.top = Math.random() * 100 + '%';
-    b.style.background = cores[i % cores.length];
+    b.style.setProperty('--cor', cores[i % cores.length]);
     b.style.animationDuration = 18 + Math.random() * 20 + 's';
     b.style.animationDelay = -Math.random() * 20 + 's';
     fundo.append(b);

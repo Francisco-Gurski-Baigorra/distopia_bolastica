@@ -42,6 +42,7 @@
       <button type="submit" class="primario"><svg class="ic"><use href="/icones.svg#i-log-in"/></svg> Entrar</button>
       <button type="button" class="secundario" data-ir="cadastrar"><svg class="ic"><use href="/icones.svg#i-user-round-plus"/></svg> Criar conta</button>
       <p class="dica-login">Esqueceu a senha? Peça para o dono do servidor criar uma nova para você.</p>
+      <a class="convite-programa baixar-programa" target="_blank" rel="noopener"><svg class="ic"><use href="/icones.svg#i-download"/></svg> Baixar o programa para o PC</a>
     </form>
 
     <form id="form-cadastrar" class="form-conta" data-modo="cadastrar" hidden>
@@ -81,6 +82,7 @@
     <header class="topo-servidor">
       <img src="logo.png" alt="" class="logo-mini">
       <span class="nome-servidor">Distopia Bolastica</span>
+      <button id="bt-painel-dono" type="button" class="bt-icone so-dono" title="Painel do dono"><svg class="ic"><use href="/icones.svg#i-crown"/></svg></button>
     </header>
     <nav class="canais">
       <div class="secao">Canais de texto</div>
@@ -286,6 +288,18 @@
 </div>
 
 <!-- ================= JANELAS ================= -->
+<dialog id="dlg-pergunta">
+  <form method="dialog" class="cartao cartao-pergunta">
+    <h2 class="titulo" id="pergunta-titulo"></h2>
+    <p class="sub" id="pergunta-texto"></p>
+    <input id="pergunta-campo" maxlength="40" autocomplete="off" aria-labelledby="pergunta-titulo">
+    <div class="pergunta-botoes">
+      <button type="button" id="pergunta-nao" class="secundario">Cancelar</button>
+      <button type="submit" id="pergunta-sim" class="primario"></button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-config">
   <form method="dialog" class="cartao cartao-largo">
     <h2 class="titulo"><svg class="ic"><use href="/icones.svg#i-settings"/></svg> Configurações</h2>
@@ -311,7 +325,7 @@
           <small class="dica-config">Vale para a tela que você transmite. Para melhorar a tela de um amigo, use o botão Qualidade em cima do vídeo dele.</small>
         </label>
         <label class="linha so-teclado"><input type="checkbox" id="chk-ptt"> Aperte para falar</label>
-        <div class="linha-ptt so-teclado">Tecla: <button type="button" id="bt-tecla-ptt" class="secundario mini">V</button><small>(só funciona com esta aba aberta na frente)</small></div>
+        <div class="linha-ptt so-teclado">Tecla: <button type="button" id="bt-tecla-ptt" class="secundario mini">V</button><small class="ptt-na-frente">(só funciona com esta aba aberta na frente)</small><small class="ptt-global">(funciona também com um jogo na frente)</small></div>
       </section>
       <section>
         <h3>Sons</h3>
@@ -321,6 +335,19 @@
         <label>Volume das trilhas dos jogos <input type="range" id="vol-trilha-config" min="0" max="100"></label>
         <h3>Notificações</h3>
         <label class="linha"><input type="checkbox" id="chk-notificar"> Avisar quando me mencionarem (@seunome)</label>
+        <div class="so-programa bloco-programa">
+          <h3>Programa</h3>
+          <div class="programa-botoes">
+            <button type="button" id="bt-painel-dono2" class="secundario mini so-dono"><svg class="ic"><use href="/icones.svg#i-crown"/></svg> Painel do dono</button>
+            <button type="button" id="bt-trocar-link" class="secundario mini nao-dono"><svg class="ic"><use href="/icones.svg#i-link"/></svg> Trocar o link</button>
+            <small class="dica-config">Versão <span id="programa-versao"></span></small>
+          </div>
+        </div>
+        <div class="bloco-baixar">
+          <h3>Programa para o PC</h3>
+          <a class="secundario mini baixar-programa" target="_blank" rel="noopener"><svg class="ic"><use href="/icones.svg#i-download"/></svg> Baixar</a>
+          <small class="dica-config">Uma janela só do Distopia. O som da tela vai sem repetir a call, e o aperte para falar funciona com o jogo na frente.</small>
+        </div>
       </section>
     </div>
     <p class="sub">Se os nomes do microfone e da câmera não aparecerem, entre numa sala de voz uma vez e permita o acesso.</p>
@@ -382,12 +409,14 @@
 <dialog id="dlg-reels">
   <form method="dialog" class="cartao">
     <h2 class="titulo"><svg class="ic"><use href="/icones.svg#i-smartphone"/></svg> Modo Reels</h2>
-    <p class="passo"><b>1.</b> Escolha o app. Ele abre numa aba nova: entre na sua conta lá e deixe nos Reels / Para Você.</p>
+    <p class="passo so-navegador"><b>1.</b> Escolha o app. Ele abre numa aba nova: entre na sua conta lá e deixe nos Reels / Para Você.</p>
+    <p class="passo so-programa"><b>1.</b> Escolha o app. Ele abre numa janela ao lado: entre na sua conta lá e deixe nos Reels / Para Você.</p>
     <div class="reels-opcoes">
       <button type="button" class="opcao-reels" data-plat="instagram"><svg class="ic"><use href="/icones.svg#i-camera"/></svg>Instagram</button>
       <button type="button" class="opcao-reels" data-plat="tiktok"><svg class="ic"><use href="/icones.svg#i-music"/></svg>TikTok</button>
     </div>
-    <p class="passo"><b>2.</b> Volte para esta aba e clique em <b>Começar</b>. Na janela do navegador, escolha a <b>guia do <span class="nome-plat">app</span></b> e deixe marcado <b>"Compartilhar áudio da guia"</b>.</p>
+    <p class="passo so-programa"><b>2.</b> Clique em <b>Começar</b>. A sala vê e ouve só a janela do <span class="nome-plat">app</span>.</p>
+    <p class="passo so-navegador"><b>2.</b> Volte para esta aba e clique em <b>Começar</b>. Na janela do navegador, escolha a <b>guia do <span class="nome-plat">app</span></b> e deixe marcado <b>"Compartilhar áudio da guia"</b>.</p>
     <button type="button" id="bt-reels-comecar" class="primario" disabled><svg class="ic"><use href="/icones.svg#i-circle-play"/></svg> Começar transmissão</button>
     <button class="secundario">Cancelar</button>
   </form>
@@ -435,6 +464,7 @@
 <script src="tela.js"></script>
 <script src="musica.js"></script>
 <script src="celular.js"></script>
+<script src="programa.js"></script>
 <script src="jogos/jogos.js"></script>
 <script src="jogos/pistas.js"></script>
 <script src="jogos/cartas.js"></script>

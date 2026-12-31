@@ -2,29 +2,58 @@
 
 Canais de texto, salas de voz, **câmera**, **compartilhamento de tela com som**, bot de música, soundboard e **4 jogos** para jogar na call, só para você e seus amigos. Cada um entra com o **seu usuário e a sua senha**.
 
-O programa roda no **seu computador**. Seus amigos não instalam nada: eles só abrem um link no navegador, no computador (Chrome, Edge ou Firefox) ou no celular (Chrome no Android, Safari no iPhone).
+> **Quer só entrar?** [Baixe o programa para o PC](https://github.com/Francisco-Gurski-Baigorra/distopia_bolastica/raw/main/Distopia-Bolastica.exe) (Windows 10 ou 11) e cole o link que o dono do servidor te mandou.
+
+O servidor roda no **computador do dono**. Os amigos entram pelo **programa do PC**, pelo navegador (Chrome, Edge ou Firefox) ou pelo celular, sempre com o mesmo link.
 
 ---
 
-## Como colocar no ar (Windows)
+## Para os amigos: como entrar
 
-**Só na primeira vez:**
-1. Instale o **Node.js** (versão "LTS"): https://nodejs.org
-2. Abra o `1-iniciar.bat`, clique em **Criar conta** e crie a sua (você é o primeiro!).
-3. (Opcional) Para mudar o nome do servidor ou os canais, abra o **`configuracao.json`** no Bloco de Notas, mude e salve. Ele é criado sozinho na primeira vez que você abre o `1-iniciar.bat`.
+### No PC, pelo programa (Windows 10 ou 11)
+1. Baixe o **[Distopia-Bolastica.exe](https://github.com/Francisco-Gurski-Baigorra/distopia_bolastica/raw/main/Distopia-Bolastica.exe)** e abra o arquivo. Se o navegador disser que ele não é baixado com frequência, clique em **Manter**.
+2. Se o Windows mostrar **"O Windows protegeu o computador"**, clique em **Mais informações** e depois em **Executar assim mesmo**. Ele avisa isso de todo programa caseiro, que não tem o selo pago da Microsoft.
+3. **Cole o link** que o dono do servidor te mandou (é só na primeira vez) e entre com o seu usuário e a sua senha.
 
-**Toda vez que forem jogar:**
-1. Dê dois cliques em **`1-iniciar.bat`**. Uma janela preta abre (deixe ela aberta) e o Distopia Bolastica aparece no navegador.
-2. Dê dois cliques em **`2-abrir-para-amigos.bat`** e espere aparecer **"PRONTO! Mande este link para os seus amigos"** (leva alguns segundos). O link só é mostrado quando já está funcionando, e aparece também na janela do `1-iniciar`.
-   - **O link é sempre o mesmo** (termina em `.srv.us`), então seus amigos podem salvar nos favoritos. Ele sai do arquivo `chave-do-link`, que fica na sua pasta de dados: não apague nem mande esse arquivo para ninguém.
-   - Uns minutos depois pode aparecer um link **extra**, da Cloudflare (`https://palavras-aleatorias.trycloudflare.com`). Ele responde mais rápido, o que ajuda no Bola Kart, mas muda toda vez.
-   - Se o serviço do link fixo estiver fora do ar, a janela mostra sozinha outro link que funcione. Se ele terminar em `.loca.lt`, antes de entrar cada amigo vê uma página em inglês com um número no topo: é só copiar esse número no campo e clicar em **Continue**.
-3. **Mande o link para seus amigos.** Na primeira vez, cada um clica em **Criar conta**. Pronto!
-4. (Recomendado) Quando todo mundo já tiver conta, digite **`fechar-cadastro`** na janela preta do `1-iniciar` e aperte Enter. Assim, um estranho que pegar o link não consegue criar conta. Veja em "Contas" mais abaixo.
+Depois é só usar o ícone **Distopia Bolastica** da área de trabalho. **Quando o Distopia ganha novidades, você não baixa nada de novo:** as telas e os jogos vêm do servidor. Se um dia o próprio programa mudar, ele avisa.
 
-> Enquanto as janelas pretas estiverem abertas, o servidor fica no ar. Fechou, acabou.
+### No navegador ou no celular
+Abra o link que o dono mandou. No celular (Chrome no Android, Safari no iPhone) é sempre assim: o programa é só para o PC.
 
-**Prefere um link com o nome do servidor?** Use o `2b-link-com-nome.bat` no lugar do `2-abrir-para-amigos.bat`. Aparece **`https://distopia-bolastica.loca.lt`**, com aquela página em inglês do loca.lt antes de entrar. Esse serviço é gratuito e às vezes fica fora do ar.
+### O que o programa tem a mais que o navegador
+- **Apertar para falar com um jogo na frente:** a tecla funciona mesmo com outro programa em tela cheia.
+- **Som do computador na transmissão sem repetir a call:** quem assiste ouve o jogo, mas não ouve a própria voz de volta.
+- **Modo Reels numa janela ao lado**, já com o som certo, sem escolher guia.
+- Fica separado das abas do navegador, com ícone próprio e uma bolinha quando chega mensagem.
+
+---
+
+## Para o dono: como colocar no ar (Windows)
+
+### Com o programa (o jeito mais fácil)
+1. Descompacte o zip numa pasta e abra o **`Distopia-Bolastica.exe` que está dentro dela**. Não precisa instalar o Node.js.
+2. Ele se instala em alguns segundos, **liga o servidor e o link sozinho** e abre o Distopia. Se o Windows perguntar sobre a rede (Firewall), clique em **Permitir**.
+3. Na primeira vez, clique em **Criar conta** e crie a sua. Se você já tinha conta, entre com ela: tudo continua lá.
+4. Clique na **coroa**, no topo à esquerda, para abrir o **Painel do dono**. Copie o **link dos amigos** e mande para eles.
+
+Da próxima vez, use o ícone **Distopia Bolastica** da área de trabalho: ele já liga tudo.
+
+- **Fechar no X não desliga o servidor.** Ele continua ligado, com um ícone perto do relógio. Para desligar de verdade, clique com o botão direito nesse ícone e escolha **Desligar tudo e sair**.
+- **O link é sempre o mesmo** (termina em `.srv.us`). Ele sai do arquivo `chave-do-link`, que fica na sua pasta de dados: não apague nem mande esse arquivo para ninguém. Se o serviço do link fixo estiver fora do ar, o painel mostra sozinho outro que funcione.
+- **Painel do dono:** link, contas (criar uma senha nova para quem esqueceu, apagar), fechar o cadastro, reiniciar o servidor, ligar junto com o Windows e o registro do que está acontecendo.
+- **O PC não entra em suspensão sozinho** enquanto o servidor está ligado. Desligou o PC, o Distopia sai do ar.
+- (Recomendado) Quando todo mundo já tiver conta, desligue **Deixar criar conta nova** no painel. Assim, um estranho que pegar o link não consegue entrar.
+- (Opcional) Para mudar o nome do servidor ou os canais, abra o **`configuracao.json`** da pasta no Bloco de Notas, mude, salve e clique em **Reiniciar o servidor** no painel.
+
+### Sem o programa (com as janelas pretas)
+O jeito antigo continua funcionando, para quem preferir ou se o programa não abrir:
+1. Instale o **Node.js** (versão "LTS"): https://nodejs.org (só na primeira vez).
+2. Dê dois cliques em **`1-iniciar.bat`**. Uma janela preta abre (deixe ela aberta) e o Distopia aparece no navegador.
+3. Dê dois cliques em **`2-abrir-para-amigos.bat`** e espere aparecer **"PRONTO! Mande este link para os seus amigos"**.
+
+Enquanto as janelas pretas estiverem abertas, o servidor fica no ar. Fechou, acabou. Use **um jeito de cada vez**: se o servidor já estiver aberto na janela preta, o programa usa ele e assume quando você fechar a janela.
+
+**Outros links:** uns minutos depois pode aparecer um link **extra**, da Cloudflare (`https://palavras-aleatorias.trycloudflare.com`), que responde mais rápido mas muda toda vez. Se aparecer um que termina em `.loca.lt`, antes de entrar cada amigo vê uma página em inglês com um número no topo: é só copiar esse número no campo e clicar em **Continue**. Para usar sempre esse último, com o nome do servidor (`https://distopia-bolastica.loca.lt`), abra o `2b-link-com-nome.bat` no lugar do `2-abrir-para-amigos.bat`.
 
 **Mac/Linux:** rode `sh iniciar-mac-linux.sh` (precisa do Node.js; o link extra da Cloudflare precisa também do `cloudflared`: no Mac, `brew install cloudflared`). Para o link com nome: `sh iniciar-mac-linux.sh nome`.
 
@@ -33,7 +62,7 @@ Os links grátis acima dependem de serviços de terceiros. Para ter um endereço
 1. Compre um domínio (um `.com.br` custa uns R$ 40 por ano no registro.br).
 2. Crie uma conta grátis na Cloudflare e coloque o domínio nela.
 3. No painel da Cloudflare, vá em **Zero Trust > Networks > Tunnels**, crie um túnel, siga o passo a passo para instalar no seu PC e aponte o endereço (ex.: `distopiabolastica.com.br`) para `http://localhost:3000`.
-4. A partir daí, é só abrir o `1-iniciar.bat`: o link fixo funciona sozinho.
+4. A partir daí, é só ligar o servidor: o seu endereço funciona sozinho.
 
 ---
 
@@ -43,15 +72,15 @@ Cada pessoa tem a sua conta, com **nome de usuário e senha**. Não precisa de e
 - **Criar conta:** na tela de entrada, clique em **Criar conta**, escolha o nome de usuário (é como todo mundo vai te ver) e a senha (pelo menos 4 caracteres), e repita a senha.
 - **Não existem dois usuários com o mesmo nome.** Se o nome já tiver dono, aparece *"Esse nome de usuário já tem dono"*. Maiúscula, minúscula e acento não contam: "Zé", "ze" e "ZE" são o mesmo usuário.
 - **Entrar:** clique em **Entrar** com o nome de usuário e a senha.
-- O navegador **lembra de você**: da próxima vez, entra direto. Para sair, abra o seu perfil, aba **Conta**, e clique em **Sair da conta**.
+- O programa e o navegador **lembram de você**: da próxima vez, entra direto. Para sair, abra o seu perfil, aba **Conta**, e clique em **Sair da conta**.
 - Na aba **Conta** do perfil dá para **trocar a senha**. Trocar a senha desconecta a sua conta dos outros aparelhos.
 - A mesma conta só fica aberta num lugar por vez: se você entrar em outra aba ou no celular, a anterior pergunta se quer **Usar aqui**.
-- **Esqueceu a senha?** Não tem e-mail, então quem resolve é o dono do servidor: ele digita `nova-senha Fulano senha-nova` na janela preta (veja abaixo) e passa a senha nova para o amigo. Depois, o amigo troca por uma que só ele sabe, na aba **Conta**.
+- **Esqueceu a senha (ou o nome de usuário)?** Não tem e-mail, então quem resolve é o dono do servidor: no **Painel do dono** ele vê todos os usuários, clica em **Nova senha** e passa a senha nova para o amigo. Depois, o amigo troca por uma que só ele sabe, na aba **Conta**.
 - Quem já usava o Distopia antes: crie a conta com o **mesmo nome** que você usava, e as suas horas, vitórias e foto voltam.
 - Quem criou conta na versão que pedia e-mail: continua valendo. Entre com o **nome de usuário** e a mesma senha (o e-mail não é mais usado e foi apagado das contas).
 
-### Comandos na janela preta (só para o dono)
-Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e aperte Enter:
+### Comandos na janela preta (só para o dono, sem o programa)
+O **Painel do dono** faz tudo isto com botões. Quem usa a janela preta tem os mesmos comandos: com o servidor aberto, clique na janela do `1-iniciar`, digite o comando e aperte Enter:
 - `ajuda`: mostra a lista de comandos.
 - `contas`: mostra todas as contas, quando foram criadas, o último login de cada uma e se o cadastro está aberto.
 - `nova-senha Fulano banana123`: troca a senha do Fulano para `banana123` (para quem esqueceu). A última palavra é a senha; o resto é o nome do usuário, então funciona com nomes com espaço: `nova-senha Zé da Silva banana123`.
@@ -78,7 +107,7 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 ### Voz, câmera e tela
 - Clique numa **sala de voz** para entrar. Os botões ficam embaixo, à esquerda: **microfone**, **ensurdecer** (não ouvir ninguém), **câmera**, **compartilhar tela**, **Modo Reels**, **jogos** e **sair**.
 - **Anti-ruído:** a chave **Anti-ruído**, embaixo de "Voz conectada", tira do **seu** microfone o barulho de teclado, ventilador, cachorro e parecidos. Cada um liga o seu, e o navegador lembra da escolha. Na primeira vez ele baixa o filtro (uns 3,5 MB). Para cantar ou tocar um instrumento, deixe desligado: ele acha que música é barulho.
-- **Apertar para falar:** nas Configurações, ligue "Apertar para falar" e escolha a tecla (padrão: V).
+- **Apertar para falar:** nas Configurações, ligue "Apertar para falar" e escolha a tecla (padrão: V). No programa do PC, ela funciona até com um jogo na frente.
 - **Qualidade da tela:** clique em **Qualidade**, no canto de cima da tela transmitida. Quem transmite **e quem assiste** podem mudar, e vale na hora, para todo mundo:
   - **Automático** (o normal): usa nitidez para textos e sites, e muda sozinho para fluidez quando aparece um jogo ou vídeo;
   - **Nitidez:** para textos, sites, planilhas e trabalhos. A tela vai sempre em tamanho cheio. Se a internet apertar, ela fica menos lisa, mas as letras continuam legíveis;
@@ -86,7 +115,7 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 
   O **tamanho** (720p, 1080p, 1080p a 60 quadros ou 1440p) é escolhido por quem transmite, no mesmo botão ou nas Configurações. Quem assiste vê o tamanho que está chegando (ex.: "1080p"). Se aparecer um aviso amarelo, ele diz o que está segurando a qualidade: a internet ou o computador de quem transmite.
 - Enquanto você transmite a tela, a sua **câmera vai menor (360p)**, para sobrar internet para a tela. Quando a transmissão acaba, ela volta ao normal.
-- **Som da tela:** compartilhe uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema"). Se começar sem som, o Distopia avisa.
+- **Som da tela:** no programa, deixe marcado **Mandar o som do computador junto** na hora de escolher a tela (a voz da call não vai repetida). No navegador, compartilhe uma **guia** (marque "Compartilhar áudio da guia") ou a **tela inteira** (marque "Compartilhar áudio do sistema"). Se começar sem som, o Distopia avisa.
 - **Volume de cada pessoa (só para você):** algum amigo está estourando o som? Abaixe o volume dele **só para você**; os outros continuam ouvindo normal. Tem 3 jeitos:
   - o botão **Volume da galera** (o de controles deslizantes, no painel da voz, ao lado do botão de sons): mostra todo mundo da sala, cada um com a sua barrinha;
   - o botão de **volume no canto do vídeo** da pessoa (aparece quando passa o mouse) ou o **botão direito** no vídeo;
@@ -94,11 +123,12 @@ Com o servidor aberto, clique na janela preta do `1-iniciar`, digite o comando e
 
   A barrinha vai de **0% a 200%** (100% é o normal; acima de 100% aumenta quem fala baixo, sem estourar). Também dá para **silenciar só para você** e **voltar ao normal**. Quem teve o volume mudado ganha uma marquinha com a porcentagem ao lado do nome (só você vê). O navegador lembra do volume que você escolheu para cada pessoa.
 - **Volume da transmissão:** quem está assistindo uma tela tem uma barrinha de volume no canto da transmissão (vale só para você).
-- **Modo Reels:** compartilhe o Instagram ou o TikTok (abre o site oficial numa aba nova: entre na sua conta lá) com som. Só uma pessoa por sala por vez.
+- **Modo Reels:** compartilhe o Instagram ou o TikTok com som. Abre o site oficial, numa janela ao lado (no programa) ou numa aba nova (no navegador): entre na sua conta lá. Só uma pessoa por sala por vez.
 - **Soundboard:** botão de sons no painel da voz: buzina, badum-tss, risada, grilo, sirene e outros, para todo mundo da sala ouvir.
 - **Sons de pum** quando alguém entra ou sai da sala (dá para desligar nas Configurações).
 - **Caiu a internet?** O Distopia reconecta sozinho e te coloca de volta na sala.
 - **Tela cheia:** clique no botão das setinhas no canto da tela transmitida, ou **clique duas vezes** em qualquer vídeo. A borda mostra quem está falando.
+- **Vídeo que ninguém está vendo descansa:** se a janela do Distopia está minimizada, ou com um jogo na frente da call, as câmeras e telas param de ser enviadas para você e voltam em menos de um segundo quando você olha. A voz e o som da tela nunca param. Isso deixa o computador e a internet de todo mundo mais leves.
 - **Câmera nítida desde o começo:** ela entra pequena, mede a internet de cada amigo em 1 ou 2 segundos e já vai para o maior tamanho que cabe. Se a internet de alguém for fraca, a imagem dele diminui e sobra espaço para a voz.
 
 ### No celular
@@ -177,31 +207,36 @@ Baralho espanhol de 40 cartas e as regras do truco gaúcho. Entre no **Time Bras
 - **Renomear sala ou canal:** passe o mouse sobre ela e clique no lápis. Qualquer pessoa do grupo pode renomear.
 - **Sons de entrar e sair:** coloque arquivos `entrada.mp3` e `saida.mp3` na pasta `public/sons`.
 - **Figurinhas fixas:** jogue imagens na pasta `public/figurinhas-fixas`.
-- **Mexeu no código da pasta `public`?** Feche e abra o `1-iniciar.bat`: a página é montada quando o servidor liga.
+- **Mexeu no código da pasta `public`?** Reinicie o servidor (no painel, ou fechando e abrindo o `1-iniciar.bat`): a página é montada quando ele liga.
+- **Mexeu no programa do PC?** Ele fica na pasta `programa`. Veja `programa/montar/LEIA-ME.md`.
 
 ---
 
 ## Onde ficam os dados (e como atualizar sem perder nada)
 
-As contas, mensagens, imagens, figurinhas, fotos de perfil e horas **não ficam mais dentro da pasta do programa**. Elas ficam na pasta do seu usuário do Windows:
+As contas, mensagens, imagens, figurinhas, fotos de perfil e horas **não ficam mais dentro da pasta do programa**. Elas ficam na pasta do seu usuário do Windows, no computador do dono:
 
 `C:\Users\SEU-NOME\AppData\Roaming\Distopia Bolastica`
 
 (No Mac: `~/Library/Application Support/Distopia Bolastica`. No Linux: `~/.local/share/distopia-bolastica`.)
 
-Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá também tem:
+Para abrir essa pasta, use o botão **Abrir a pasta de dados** do painel, ou dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá também tem:
 - **`copias-de-seguranca`**: uma cópia por dia das contas, mensagens e horas (guarda as 10 últimas).
 - **`configuracao-copia.json`**: uma cópia do seu `configuracao.json`. Se ele sumir da pasta do programa, o servidor coloca ele de volta sozinho (com o nome do servidor, os canais e o TURN).
 
-**Para atualizar:**
-1. Feche as janelas pretas.
-2. Pode apagar a pasta antiga do programa inteira, se quiser, e descompactar a nova no lugar. **Não se perde nada.**
-3. Abra o `1-iniciar.bat` (na primeira vez depois de atualizar ele instala o que for preciso sozinho).
-4. Quem estava com o Distopia aberto no navegador recarrega sozinho quando o servidor volta. (Na atualização para a versão 3.3, ainda é preciso apertar **F5** uma vez: aparece um aviso.)
+**Para atualizar (só o dono precisa):**
+1. **Descompacte o zip novo por cima da pasta** de sempre, e aceite substituir os arquivos.
+2. Se o programa estiver aberto, ele percebe a versão nova e pergunta se pode reiniciar. Se estiver fechado, é só abrir pelo ícone de sempre. (Com as janelas pretas: feche as duas antes e abra de novo depois.)
+   - Descompactou em outra pasta? Também funciona: abra o `Distopia-Bolastica.exe` de dentro da pasta nova, e o programa passa a usar ela.
+3. **Seus amigos não fazem nada.** Quem estava com o Distopia aberto recarrega sozinho, já na versão nova. Quem estava em call entra de novo na sala.
+
+**Não se perde nada:** contas, mensagens, figurinhas, fotos e horas ficam na pasta de dados, longe da pasta do programa. O seu `configuracao.json` também não vem no zip, então ele não é substituído. E se um dia você apagar a pasta do servidor sem querer, o programa continua funcionando com uma cópia que ele guarda.
+
+**Quando os amigos precisam baixar o programa de novo?** Só quando o próprio `Distopia-Bolastica.exe` mudar, o que é raro. Aparece um aviso para eles. É só abrir o arquivo novo: ele troca a versão e mantém o link e a conta.
 
 **Vindo de uma versão antiga?** Na primeira vez, se existir uma pasta `dados` dentro da pasta do programa, ela é copiada sozinha para o lugar novo (e renomeada para `dados-antigos-ja-copiados`).
 
-**Apagou os dados sem querer?** Olhe na **Lixeira** do Windows: se a pasta antiga do programa estiver lá, restaure, copie a pasta `dados` de dentro dela para dentro da pasta do programa nova e abra o `1-iniciar.bat`. Ela é importada sozinha. O que estava antes vai para `copias-de-seguranca`, então nada se perde.
+**Apagou os dados sem querer?** Olhe na **Lixeira** do Windows: se a pasta antiga do programa estiver lá, restaure, copie a pasta `dados` de dentro dela para dentro da pasta do programa nova e ligue o servidor. Ela é importada sozinha. O que estava antes vai para `copias-de-seguranca`, então nada se perde.
 
 ---
 
@@ -210,13 +245,15 @@ Para abrir essa pasta, dê dois cliques no **`3-abrir-pasta-de-dados.bat`**. Lá
 - **Quantas pessoas?** O vídeo vai direto de um amigo para o outro. Funciona muito bem para **até 5 ou 6 pessoas** com câmera ligada ao mesmo tempo. Só voz aguenta mais gente.
 - **Tela transmitida ruim?** Veja se todo mundo já apertou **F5** depois da última atualização: a qualidade depende do navegador de **quem transmite**. Se continuar, abra **Qualidade** na tela e veja a linha de baixo (tamanho, formato e velocidade): ela mostra o que está acontecendo. Cada amigo assistindo recebe uma cópia, então com muita gente a internet de quem transmite precisa ser melhor.
 - **Jogos em tela cheia:** se a tela compartilhada ficar preta, coloque o jogo em modo **"janela sem bordas"** ou compartilhe a tela inteira.
-- **Eco no som da tela:** ao compartilhar a tela inteira com áudio do sistema, seus amigos podem ouvir a própria voz de volta. Use fone.
+- **Eco no som da tela:** no navegador, ao compartilhar a tela inteira com o áudio do sistema, seus amigos podem ouvir a própria voz de volta. Pelo programa isso não acontece.
+- **A tela transmitida pelo programa foi sem som?** Tirar a voz da call do som do computador precisa do Windows 10 atualizado (versão 2004 ou mais nova) ou do 11.
 - **Celular:** só não dá para transmitir a tela do aparelho (os navegadores não deixam). O resto funciona: veja **No celular**, mais acima.
-- **Seu PC precisa ficar ligado** enquanto vocês usam.
+- **O PC do dono precisa ficar ligado** enquanto vocês usam. O servidor em si é leve: o que pesa é transmitir a tela e jogar.
+- **O programa mostra "O Distopia está desligado agora"?** O servidor não está ligado, ou o link mudou. Ele tenta de novo sozinho. Se o dono mandou um link novo, clique em **O link mudou? Colar o novo**.
 
 ### Dois amigos não se ouvem, mas ouvem os outros?
 A voz vai direto de um computador para o outro, e algumas internets não deixam (é comum em 4G, em redes de faculdade e em alguns provedores). Quando isso acontece entre duas pessoas, o Distopia passa a voz, a câmera e a tela delas **pela ponte do servidor**, sozinho, em poucos segundos. Aparece um iconezinho de caminho ao lado do nome da pessoa. Não precisa configurar nada.
-- A ponte usa o link que termina em **`.srv.us`**: ela funciona enquanto o `2-abrir-para-amigos.bat` estiver aberto com esse link no ar.
+- A ponte usa o link que termina em **`.srv.us`**: ela funciona enquanto esse link estiver no ar.
 - Pela ponte, a voz tem um pouco de atraso (uns 0,2 segundo entre o dono do servidor e um amigo, uns 0,4 entre dois amigos) e passa pela internet de quem abriu o servidor. Por isso a câmera e a tela vão mais leves por ela.
 - Apareceu "Não consegui conectar a voz com Fulano" e não voltou? Confiram se os dois abriram o Distopia pelo link `.srv.us` e apertem **F5**.
 
@@ -230,21 +267,22 @@ A voz vai direto de um computador para o outro, e algumas internets não deixam 
      "credential": "sua-senha"
    }
    ```
-3. Feche e abra o `1-iniciar.bat` de novo.
+3. Reinicie o servidor.
 
 ---
 
 ## Segurança
 
-- **Quem tem o link consegue criar conta** enquanto o cadastro estiver aberto. Só mande o link para quem você confia e, quando todo mundo já tiver conta, digite **`fechar-cadastro`** na janela preta. Chegou amigo novo? `abrir-cadastro`, ele cria a conta, e `fechar-cadastro` de novo.
-- Viu alguém que você não conhece? `apagar Fulano` na janela preta apaga a conta e derruba a pessoa na hora.
-- As senhas das contas **não ficam guardadas**: o servidor guarda só um resumo embaralhado (scrypt), que não dá para desfazer. Nem o dono do servidor consegue ver a senha de ninguém (ele só consegue criar uma nova com `nova-senha`). O navegador guarda só um "token" de sessão, nunca a senha.
+- **Quem tem o link consegue criar conta** enquanto o cadastro estiver aberto. Só mande o link para quem você confia e, quando todo mundo já tiver conta, desligue **Deixar criar conta nova** no painel (ou digite `fechar-cadastro` na janela preta). Chegou amigo novo? Ligue, ele cria a conta, e desligue de novo.
+- **O link não vai dentro do programa:** qualquer pessoa consegue baixar o `Distopia-Bolastica.exe`, então quem baixa não entra sem o link que você manda. Não coloque o link em lugar público.
+- Viu alguém que você não conhece? **Apagar**, na lista de contas do painel (ou `apagar Fulano` na janela preta), apaga a conta e derruba a pessoa na hora.
+- As senhas das contas **não ficam guardadas**: o servidor guarda só um resumo embaralhado (scrypt), que não dá para desfazer. Nem o dono do servidor consegue ver a senha de ninguém (ele só consegue criar uma nova). O programa e o navegador guardam só um "token" de sessão, nunca a senha.
 - Muitas senhas erradas seguidas bloqueiam novas tentativas por alguns minutos, e o mesmo endereço não consegue criar muitas contas seguidas.
 - Contas, mensagens, imagens, fotos de perfil e horas ficam só no seu computador, na pasta de dados.
 - O `configuracao.json` pode ter os dados do seu TURN: **não mande esse arquivo para ninguém** (ele também não vai para o GitHub).
 - Voz, câmera e tela vão criptografadas (padrão WebRTC), direto entre vocês ou pela ponte do servidor, que só repassa os pacotes sem abrir. Nada é gravado.
 - O link dos amigos passa por um serviço gratuito de terceiros (srv.us, Cloudflare ou loca.lt), que em teoria consegue ver as mensagens e a senha digitada na hora de entrar. Por isso, use no Distopia uma senha que você **não usa em nenhum outro lugar**.
-- No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas.
+- No Modo Reels, o login do Instagram/TikTok é feito no site oficial deles. O Distopia nunca vê nem guarda essas senhas. No programa, essa janela fica separada do resto e não alcança o microfone nem a câmera.
 
 ---
 
@@ -253,5 +291,6 @@ A voz vai direto de um computador para o outro, e algumas internets não deixam 
 - 3D do Bola Kart: [three.js](https://threejs.org) (licença MIT).
 - Cartas do Truco: baralho espanhol de Germarquezm e Basquetteur, da Wikimedia Commons (licença CC BY-SA 3.0), com as moedas de ouro redesenhadas. Detalhes em `public/cartas/LICENCA.txt`.
 - Anti-ruído: [RNNoise](https://github.com/xiph/rnnoise), da Xiph.Org (licença BSD), na versão para navegador da Shiguredo (licença Apache 2.0). Detalhes em `public/vendor/rnnoise-LICENSE.txt`.
+- Programa do PC: [Electron](https://www.electronjs.org) (licença MIT) e Chromium, com o [Koffi](https://koffi.dev) (licença MIT) e o instalador do [NSIS](https://nsis.sourceforge.io). As licenças vão junto com o programa.
 - Letras: Fredoka e Nunito (licença SIL Open Font License 1.1). Detalhes em `public/fontes/LICENCA.txt`.
 - Músicas e efeitos sonoros: feitos pelo próprio Distopia, na hora, sem arquivos de áudio.

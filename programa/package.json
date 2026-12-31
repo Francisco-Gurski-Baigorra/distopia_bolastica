@@ -1,0 +1,9 @@
+{
+  "name": "distopia-bolastica-programa",
+  "productName": "Distopia Bolastica",
+  "version": "1.0.0",
+  "private": true,
+  "description": "O Distopia Bolastica numa janela própria, para o PC.",
+  "author": "Distopia Bolastica",
+  "main": "principal.js"
+}

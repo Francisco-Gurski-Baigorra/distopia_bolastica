@@ -278,7 +278,7 @@ window.addEventListener('keyup', (e) => {
   aplicarMic();
   atualizarPainel();
 });
-window.addEventListener('blur', () => { if (pttApertado) { pttApertado = false; aplicarMic(); atualizarPainel(); } });
+window.addEventListener('blur', () => { if (pttApertado && !doPrograma.teclaGlobal) { pttApertado = false; aplicarMic(); atualizarPainel(); } });
 
 // ================= Câmera e tela =================
 async function alternarCam() {
@@ -327,6 +327,8 @@ async function virarCam() {
   desenharVideos();
 }
 
+// fechou a janela de escolher a tela sem escolher nada (o programa do PC usa outro nome para a mesma coisa)
+const desistiu = (e) => e.name === 'NotAllowedError' || (!!window.programa && e.name === 'AbortError');
 async function alternarTela() {
   if (telaStream) return pararTela();
   if (!temTela) {
@@ -341,13 +343,22 @@ async function alternarTela() {
       systemAudio: 'include',
     });
   } catch (e) {
-    if (e.name !== 'NotAllowedError') aviso({ texto: 'Não consegui compartilhar a tela (' + e.name + ').', icone: 'monitor-off' });
-    return;
+    // no programa: se foi o som do computador que não deixou, transmite a mesma tela sem ele
+    if (window.programa && !desistiu(e)) {
+      await programa.proximaTela('mesma');
+      s = await navigator.mediaDevices.getDisplayMedia({ video: qualidadeTela() }).catch(() => null);
+      if (s) avisarSomRecusado();
+    }
+    if (!s) {
+      if (!desistiu(e)) aviso({ texto: 'Não consegui compartilhar a tela (' + e.name + ').', icone: 'monitor-off' });
+      return;
+    }
   }
   if (!canalVoz) { s.getTracks().forEach((t) => t.stop()); return; }
   telaStream = s;
   const video = telaStream.getVideoTracks()[0];
-  if (!telaStream.getAudioTracks().length) avisarSemSom(video);
+  if (!telaStream.getAudioTracks().length && !window.programa) avisarSemSom(video); // (no programa, o som é uma escolha na hora)
+  if (window.programa) telaStream.getAudioTracks()[0]?.addEventListener('ended', () => { if (telaStream === s) avisarSomRecusado(); });
   if (video) video.addEventListener('ended', pararTela); // botão "parar" do navegador
   atualizarPainel();
   desenharVideos();
@@ -357,6 +368,7 @@ async function alternarTela() {
   enviarEstado();
 }
 
+const avisarSomRecusado = () => aviso({ texto: 'Seu Windows não deixou mandar o som do computador, então a tela está indo sem som. Ele precisa ser o Windows 10 atualizado ou o 11.', icone: 'volume-x', dur: 12000 });
 // Explica por que a tela foi compartilhada sem som e o que escolher da próxima vez
 function avisarSemSom(video) {
   const tipo = video && video.getSettings ? video.getSettings().displaySurface : '';
@@ -374,6 +386,7 @@ function pararTela() {
   telaStream = null;
   encerrarEnvioTela();
   if (meuReels) {
+    window.programa?.fecharReels();
     meuReels = false;
     if (socket && socket.connected) socket.emit('reels-parar');
   }
@@ -387,6 +400,7 @@ function atualizarPainel() {
   aplicarRecolher();
   window.Cel?.atualizarFolha();
   $('#painel-voz').hidden = !canalVoz;
+  if (!canalVoz) acertarTeclaGlobal();
   if (!canalVoz || !info) return;
   $('#voz-nome').textContent = info.canaisVoz.find((c) => c.id === canalVoz)?.nome || '';
   const mic = $('#bt-mic');
@@ -427,6 +441,7 @@ function atualizarPainel() {
   $('#aviso-ptt').hidden = !ptt;
   $('#aviso-ptt').classList.toggle('falando', pttApertado);
   $('#tecla-ptt-nome').textContent = nomeTecla(teclaPtt());
+  acertarTeclaGlobal();
 }
 
 $('#bt-mic').onclick = alternarMic;
@@ -455,12 +470,13 @@ document.querySelectorAll('.opcao-reels').forEach((b) => {
     document.querySelectorAll('.opcao-reels').forEach((x) => x.classList.toggle('escolhida', x === b));
     document.querySelectorAll('.nome-plat').forEach((e) => (e.textContent = plataformaEscolhida === 'tiktok' ? 'TikTok' : 'Instagram'));
     $('#bt-reels-comecar').disabled = false;
-    window.open(URL_REELS[plataformaEscolhida], '_blank');
+    if (window.programa) programa.abrirReels(plataformaEscolhida); else window.open(URL_REELS[plataformaEscolhida], '_blank');
   };
 });
 
 $('#bt-reels-comecar').onclick = async () => {
   if (!plataformaEscolhida || !canalVoz) return;
+  if (window.programa && !await programa.proximaTela('reels')) return programa.abrirReels(plataformaEscolhida); // fecharam a janela do app: abre de novo
   let s;
   try {
     s = await navigator.mediaDevices.getDisplayMedia({
@@ -472,7 +488,7 @@ $('#bt-reels-comecar').onclick = async () => {
       systemAudio: 'exclude',
     });
   } catch (e) {
-    if (e.name !== 'NotAllowedError') aviso({ texto: 'Não consegui começar a transmissão (' + e.name + ').', icone: 'monitor-off' });
+    if (!desistiu(e)) aviso({ texto: 'Não consegui começar a transmissão (' + e.name + ').', icone: 'monitor-off' });
     return;
   }
   // garante a vaga (só uma pessoa por sala)
@@ -483,7 +499,7 @@ $('#bt-reels-comecar').onclick = async () => {
     aviso({ texto: resposta.motivo || 'Não deu para entrar no Modo Reels.', icone: 'smartphone' });
     return;
   }
-  if (!s.getAudioTracks().length) avisarSemSom(s.getVideoTracks()[0]);
+  if (!s.getAudioTracks().length && !window.programa) avisarSemSom(s.getVideoTracks()[0]);
   $('#dlg-reels').close();
   if (telaStream) pararTela();
   meuReels = true;
@@ -1210,6 +1226,7 @@ $('#chk-ptt').onchange = (e) => {
   guardar.set('ptt', e.target.checked ? 'sim' : 'nao');
   aplicarMic();
   atualizarPainel();
+  acertarTeclaGlobal();
 };
 function nomeTecla(code) {
   if (code.startsWith('Key')) return code.slice(3);
@@ -1225,6 +1242,7 @@ $('#bt-tecla-ptt').onclick = () => {
     bt.textContent = nomeTecla(teclaPtt());
     window.removeEventListener('keydown', pegar, true);
     atualizarPainel();
+    acertarTeclaGlobal();
   };
   window.addEventListener('keydown', pegar, true);
 };

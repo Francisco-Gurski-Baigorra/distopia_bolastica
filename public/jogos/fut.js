@@ -22,6 +22,8 @@ MODULOS_JOGO.bola = (() => {
   let giro = 0; // tela em pé: o campo gira (1 ou -1) para ficar grande, com o seu gol embaixo
   let observador = null;
   let ultimoSegundo = null;
+  let campoPronto = null, campoChave = ''; // o campo já desenhado (ver desenharCampoPronto)
+  let relogio = 0, ultimoDesenho = 0, mudou = true;
 
   function montar(el) {
     raiz = criarEl('div', 'fut');
@@ -46,13 +48,37 @@ MODULOS_JOGO.bola = (() => {
     });
     observador = new ResizeObserver(redimensionar);
     observador.observe(area);
-    raf = requestAnimationFrame(quadro);
+    acordar();
   }
 
   function desmontar() {
+    clearTimeout(relogio);
     cancelAnimationFrame(raf);
     if (observador) observador.disconnect();
-    raiz = null;
+    raiz = campoPronto = null;
+    campoChave = '';
+  }
+
+  // ---------- Quando desenhar ----------
+  // Só redesenha o que precisa: liso com a jogada rolando ou enquanto você mira, uns 24 quadros por segundo na hora
+  // de pensar, e quase nada no lobby ou com o jogo escondido. (Antes era o tempo todo, na velocidade do monitor.)
+  const aVista = () => !$('#area-jogo').hidden && (!window.Cel?.ativo || Cel.tela() === 'call');
+  function pausaEntreQuadros() {
+    if (!aVista()) return 500;
+    if (anim || arrastando || confetes.length) return 13;
+    if (e && e.fase === 'mirando') return 41;
+    return mudou ? 0 : 1000;
+  }
+  function acordar() {
+    clearTimeout(relogio);
+    cancelAnimationFrame(raf);
+    mudou = true;
+    raf = requestAnimationFrame(quadro);
+  }
+  function proximoQuadro(agora) {
+    const falta = pausaEntreQuadros() - (performance.now() - agora);
+    if (falta > 24) relogio = setTimeout(() => { raf = requestAnimationFrame(quadro); }, falta - 10);
+    else raf = requestAnimationFrame(quadro);
   }
 
   function atualizar(estado) {
@@ -65,6 +91,7 @@ MODULOS_JOGO.bola = (() => {
     desenharBarra();
     desenharLobby();
     desenharAcoesPeca();
+    acordar();
   }
 
   function evento(nome, d) {
@@ -81,6 +108,7 @@ MODULOS_JOGO.bola = (() => {
     selecionada = null;
     desenharAcoesPeca();
     Som.tocar('apito', false);
+    acordar();
   }
 
   // ---------- Barra de cima ----------
@@ -291,6 +319,7 @@ MODULOS_JOGO.bola = (() => {
     offX = (canvas.width - (giro ? e.campo.A : e.campo.L) * escala) / 2;
     offY = (canvas.height - (giro ? e.campo.L : e.campo.A) * escala) / 2;
     posicionarAcoes();
+    acordar(); // mudar o tamanho apaga o canvas
   }
   function paraCampo(ev) {
     const r = canvas.getBoundingClientRect();
@@ -334,6 +363,7 @@ MODULOS_JOGO.bola = (() => {
     arrastando = { peca: pc.id, x0: soDedo ? ini.x : pc.x, y0: soDedo ? ini.y : pc.y, alcance: soDedo ? Math.max(SETA_MAX, (105 * dpr) / escala) : SETA_MAX, dx: 0, dy: 0, moveu: false };
     selecionada = pc.id;
     acoesPeca.hidden = true;
+    acordar();
   }
   function mover(ev) {
     const p = paraCampo(ev);
@@ -353,6 +383,7 @@ MODULOS_JOGO.bola = (() => {
     if (!arrastando) return;
     const { peca, dx, dy, moveu } = arrastando;
     arrastando = null;
+    acordar();
     if (moveu) {
       const antiga = e.jogadas.find((j) => j.peca === peca);
       const tipo = antiga ? antiga.tipo : tipoLocal[peca] || 'normal';
@@ -383,19 +414,50 @@ MODULOS_JOGO.bola = (() => {
   }
 
   // ---------- Desenho ----------
+  function posicaoDoCampo(g) {
+    if (giro === 1) g.setTransform(0, escala, -escala, 0, offX + e.campo.A * escala, offY);
+    else if (giro === -1) g.setTransform(0, -escala, escala, 0, offX, offY + e.campo.L * escala);
+    else g.setTransform(escala, 0, 0, escala, offX, offY);
+  }
+  // Grama, linhas, manchas e redes não mudam: são desenhadas uma vez e depois é só copiar
+  function desenharCampoPronto(g) {
+    const chave = [canvas.width, canvas.height, giro, escala].join();
+    if (chave !== campoChave) {
+      campoChave = chave;
+      campoPronto ||= document.createElement('canvas');
+      campoPronto.width = canvas.width; // (isto também limpa)
+      campoPronto.height = canvas.height;
+      const c = campoPronto.getContext('2d');
+      posicaoDoCampo(c);
+      desenharCampo(c);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(campoPronto, 0, 0);
+    posicaoDoCampo(g);
+  }
+  // A jogada vem em 30 quadros por segundo: entre um e outro, desenha no meio do caminho e o movimento fica liso
+  function entreQuadros(quadros, onde) {
+    const i = Math.max(0, Math.min(quadros.length - 1, Math.floor(onde)));
+    const a = quadros[i], b = quadros[i + 1], f = onde - i;
+    return !a || !b || f <= 0 ? a : a.map((v, k) => v + (b[k] - v) * f);
+  }
   function quadro(agora) {
-    raf = requestAnimationFrame(quadro);
+    if (!raiz) return;
+    if (agora - ultimoDesenho < pausaEntreQuadros() - 6) return proximoQuadro(ultimoDesenho);
+    ultimoDesenho = agora;
+    mudou = false;
+    desenhar(agora);
+    proximoQuadro(agora);
+  }
+  function desenhar(agora) {
     if (!e || !canvas.width) {
       if (e) redimensionar();
       return;
     }
+    if (!aVista() && !anim) { if (e.fase === 'mirando') atualizarRelogio(); return; }
     const g = ctx2d;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    if (giro === 1) g.setTransform(0, escala, -escala, 0, offX + e.campo.A * escala, offY);
-    else if (giro === -1) g.setTransform(0, -escala, escala, 0, offX, offY + e.campo.L * escala);
-    else g.setTransform(escala, 0, 0, escala, offX, offY);
-    desenharCampo(g);
+    desenharCampoPronto(g);
 
     let bola = e.bola;
     let pos = new Map(e.pecas.map((p) => [p.id, p]));
@@ -406,26 +468,28 @@ MODULOS_JOGO.bola = (() => {
       const t = agora - anim.inicio;
       const n = anim.quadros.length;
       const fimNormal = n * MS_QUADRO;
-      let i;
+      let i, onde = null;
       muralhas = anim.muralhas;
       if (t < 0) {
         i = 0;
         setas = anim.jogadas; // revela a mira de todo mundo antes da jogada
       } else if (t <= fimNormal) {
-        i = Math.min(n - 1, Math.floor(t / MS_QUADRO));
+        onde = t / MS_QUADRO;
+        i = Math.min(n - 1, Math.floor(onde));
         tocarSons(i);
       } else if (anim.gol && t > fimNormal + 1000) {
         // replay em câmera lenta do lance do gol
         const ini = Math.max(0, n - 90);
         const tr = t - fimNormal - 1000;
-        i = ini + Math.floor(tr / (MS_QUADRO * 2));
+        onde = ini + tr / (MS_QUADRO * 2);
+        i = Math.floor(onde);
         replay = true;
         if (i >= n) { anim = null; i = n - 1; }
       } else {
         i = n - 1;
         if (!anim.gol && t > fimNormal + 250) anim = null;
       }
-      const q = (anim || { quadros: [] }).quadros[i] || null;
+      const q = anim ? entreQuadros(anim.quadros, onde ?? i) : null;
       if (q) {
         bola = { x: q[0], y: q[1] };
         pos = new Map(e.pecas.map((p, k) => [p.id, { ...p, x: q[2 + k * 2], y: q[3 + k * 2] }]));
